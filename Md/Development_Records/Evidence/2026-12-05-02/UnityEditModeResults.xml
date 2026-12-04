@@ -1,0 +1,462 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="67" result="Passed" total="67" passed="67" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-04 17:54:45Z" end-time="2026-12-04 17:54:48Z" duration="2.6420933">
+  <test-suite type="TestSuite" id="1000" name="My project" fullname="My project" runstate="Runnable" testcasecount="67" result="Passed" start-time="2026-12-04 17:54:45Z" end-time="2026-12-04 17:54:48Z" duration="2.642093" total="67" passed="67" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1080" name="EliteGomoku.EditModeTests.dll" fullname="validation-project/Library/ScriptAssemblies/EliteGomoku.EditModeTests.dll" runstate="Runnable" testcasecount="67" result="Passed" start-time="2026-12-04 17:54:45Z" end-time="2026-12-04 17:54:48Z" duration="2.633692" total="67" passed="67" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="22476" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1081" name="EliteGomoku" fullname="EliteGomoku" runstate="Runnable" testcasecount="67" result="Passed" start-time="2026-12-04 17:54:45Z" end-time="2026-12-04 17:54:48Z" duration="2.632698" total="67" passed="67" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1082" name="Tests" fullname="EliteGomoku.Tests" runstate="Runnable" testcasecount="67" result="Passed" start-time="2026-12-04 17:54:45Z" end-time="2026-12-04 17:54:48Z" duration="2.631810" total="67" passed="67" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1001" name="GomokuAITests" fullname="EliteGomoku.Tests.GomokuAITests" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" testcasecount="14" result="Passed" start-time="2026-12-04 17:54:45Z" end-time="2026-12-04 17:54:48Z" duration="2.396388" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1011" name="ForbiddenBlockStillAllowsWinningCounterattack" fullname="EliteGomoku.Tests.GomokuAITests.ForbiddenBlockStillAllowsWinningCounterattack" methodname="ForbiddenBlockStillAllowsWinningCounterattack" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="479386103" result="Passed" start-time="2026-12-04 17:54:45Z" end-time="2026-12-04 17:54:45Z" duration="0.021112" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1016" name="FullNegamaxMatchesIndependentMinimax" fullname="EliteGomoku.Tests.GomokuAITests.FullNegamaxMatchesIndependentMinimax" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-04 17:54:45Z" end-time="2026-12-04 17:54:46Z" duration="0.649422" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1013" name="FullNegamaxMatchesIndependentMinimax(Black,1)" fullname="EliteGomoku.Tests.GomokuAITests.FullNegamaxMatchesIndependentMinimax(Black,1)" methodname="FullNegamaxMatchesIndependentMinimax" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="700627325" result="Passed" start-time="2026-12-04 17:54:45Z" end-time="2026-12-04 17:54:45Z" duration="0.063036" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1014" name="FullNegamaxMatchesIndependentMinimax(White,2)" fullname="EliteGomoku.Tests.GomokuAITests.FullNegamaxMatchesIndependentMinimax(White,2)" methodname="FullNegamaxMatchesIndependentMinimax" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="1990157799" result="Passed" start-time="2026-12-04 17:54:45Z" end-time="2026-12-04 17:54:45Z" duration="0.098071" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1015" name="FullNegamaxMatchesIndependentMinimax(Black,3)" fullname="EliteGomoku.Tests.GomokuAITests.FullNegamaxMatchesIndependentMinimax(Black,3)" methodname="FullNegamaxMatchesIndependentMinimax" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="1995844542" result="Passed" start-time="2026-12-04 17:54:45Z" end-time="2026-12-04 17:54:46Z" duration="0.485605" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="ParameterizedMethod" id="1010" name="ImmediateDefenseAgreesWithAllLegalResponses" fullname="EliteGomoku.Tests.GomokuAITests.ImmediateDefenseAgreesWithAllLegalResponses" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-04 17:54:46Z" end-time="2026-12-04 17:54:48Z" duration="1.622507" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1006" name="ImmediateDefenseAgreesWithAllLegalResponses(&quot;2,7&quot;,&quot;3,7 4,7 5,7 6,7&quot;,Black,112,False)" fullname="EliteGomoku.Tests.GomokuAITests.ImmediateDefenseAgreesWithAllLegalResponses(&quot;2,7&quot;,&quot;3,7 4,7 5,7 6,7&quot;,Black,112,False)" methodname="ImmediateDefenseAgreesWithAllLegalResponses" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="568450240" result="Passed" start-time="2026-12-04 17:54:46Z" end-time="2026-12-04 17:54:46Z" duration="0.112342" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1007" name="ImmediateDefenseAgreesWithAllLegalResponses(&quot;3,7 4,7 5,7 6,7&quot;,&quot;2,7&quot;,White,112,False)" fullname="EliteGomoku.Tests.GomokuAITests.ImmediateDefenseAgreesWithAllLegalResponses(&quot;3,7 4,7 5,7 6,7&quot;,&quot;2,7&quot;,White,112,False)" methodname="ImmediateDefenseAgreesWithAllLegalResponses" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="517513713" result="Passed" start-time="2026-12-04 17:54:46Z" end-time="2026-12-04 17:54:47Z" duration="1.381347" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1008" name="ImmediateDefenseAgreesWithAllLegalResponses(&quot;2,7 6,6 8,8 6,8 8,6&quot;,&quot;3,7 4,7 5,7 6,7&quot;,Black,112,True)" fullname="EliteGomoku.Tests.GomokuAITests.ImmediateDefenseAgreesWithAllLegalResponses(&quot;2,7 6,6 8,8 6,8 8,6&quot;,&quot;3,7 4,7 5,7 6,7&quot;,Black,112,True)" methodname="ImmediateDefenseAgreesWithAllLegalResponses" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="1254780053" result="Passed" start-time="2026-12-04 17:54:47Z" end-time="2026-12-04 17:54:48Z" duration="0.060768" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1009" name="ImmediateDefenseAgreesWithAllLegalResponses(&quot;&quot;,&quot;3,7 4,7 5,7 6,7&quot;,Black,-1,True)" fullname="EliteGomoku.Tests.GomokuAITests.ImmediateDefenseAgreesWithAllLegalResponses(&quot;&quot;,&quot;3,7 4,7 5,7 6,7&quot;,Black,-1,True)" methodname="ImmediateDefenseAgreesWithAllLegalResponses" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="1125054212" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.066856" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-case id="1017" name="InterruptedAndCancelledSearchesPreserveInput" fullname="EliteGomoku.Tests.GomokuAITests.InterruptedAndCancelledSearchesPreserveInput" methodname="InterruptedAndCancelledSearchesPreserveInput" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="1569510958" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.002695" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1002" name="OpeningDistanceLimitsAndReferenceAreDistinct" fullname="EliteGomoku.Tests.GomokuAITests.OpeningDistanceLimitsAndReferenceAreDistinct" methodname="OpeningDistanceLimitsAndReferenceAreDistinct" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="154571590" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.060494" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1005" name="OwnWinPrecedesDefense" fullname="EliteGomoku.Tests.GomokuAITests.OwnWinPrecedesDefense" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.005818" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1003" name="OwnWinPrecedesDefense(Black)" fullname="EliteGomoku.Tests.GomokuAITests.OwnWinPrecedesDefense(Black)" methodname="OwnWinPrecedesDefense" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="749574947" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001956" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1004" name="OwnWinPrecedesDefense(White)" fullname="EliteGomoku.Tests.GomokuAITests.OwnWinPrecedesDefense(White)" methodname="OwnWinPrecedesDefense" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="619956024" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001542" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-case id="1012" name="TacticalMovesAreNotTruncatedAndForbiddenMovesAreExcluded" fullname="EliteGomoku.Tests.GomokuAITests.TacticalMovesAreNotTruncatedAndForbiddenMovesAreExcluded" methodname="TacticalMovesAreNotTruncatedAndForbiddenMovesAreExcluded" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="1099270040" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.015475" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1018" name="TerminalNoLegalMoveAndInvalidArgumentsAreDistinct" fullname="EliteGomoku.Tests.GomokuAITests.TerminalNoLegalMoveAndInvalidArgumentsAreDistinct" methodname="TerminalNoLegalMoveAndInvalidArgumentsAreDistinct" classname="EliteGomoku.Tests.GomokuAITests" runstate="Runnable" seed="1450775040" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.002230" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1019" name="GomokuHierarchyTests" fullname="EliteGomoku.Tests.GomokuHierarchyTests" classname="EliteGomoku.Tests.GomokuHierarchyTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.110266" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1020" name="GraphicsAndReferencesAreSavedInScene" fullname="EliteGomoku.Tests.GomokuHierarchyTests.GraphicsAndReferencesAreSavedInScene" methodname="GraphicsAndReferencesAreSavedInScene" classname="EliteGomoku.Tests.GomokuHierarchyTests" runstate="Runnable" seed="522493731" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.109537" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1021" name="GomokuRulesTests" fullname="EliteGomoku.Tests.GomokuRulesTests" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" testcasecount="29" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.108038" total="29" passed="29" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1047" name="EdgesDoNotWrapOrCreateOpenThrees" fullname="EliteGomoku.Tests.GomokuRulesTests.EdgesDoNotWrapOrCreateOpenThrees" methodname="EdgesDoNotWrapOrCreateOpenThrees" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="714122736" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000530" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1050" name="InterruptedAndCancelledQueriesLeaveStateUntouched" fullname="EliteGomoku.Tests.GomokuRulesTests.InterruptedAndCancelledQueriesLeaveStateUntouched" methodname="InterruptedAndCancelledQueriesLeaveStateUntouched" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="250852350" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001213" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1048" name="LastNonWinningMoveDraws" fullname="EliteGomoku.Tests.GomokuRulesTests.LastNonWinningMoveDraws" methodname="LastNonWinningMoveDraws" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="2042445697" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000258" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1049" name="NoLegalBlackMoveLosesOnlyAfterCompleteScan" fullname="EliteGomoku.Tests.GomokuRulesTests.NoLegalBlackMoveLosesOnlyAfterCompleteScan" methodname="NoLegalBlackMoveLosesOnlyAfterCompleteScan" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1291975278" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000489" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1041" name="OpeningDuplicateBoundsAndTurnsAreProtected" fullname="EliteGomoku.Tests.GomokuRulesTests.OpeningDuplicateBoundsAndTurnsAreProtected" methodname="OpeningDuplicateBoundsAndTurnsAreProtected" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1573754751" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000607" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1052" name="RandomPlayUndoAndSnapshotIsolation" fullname="EliteGomoku.Tests.GomokuRulesTests.RandomPlayUndoAndSnapshotIsolation" methodname="RandomPlayUndoAndSnapshotIsolation" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="88430139" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.007612" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1040" name="RuleFixturesAgreeWithReferenceAndSymmetry" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" testcasecount="18" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.020631" total="18" passed="18" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1022" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;exact-five&quot;,&quot;3,7 4,7 5,7 6,7&quot;,&quot;&quot;,Black,Win)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;exact-five&quot;,&quot;3,7 4,7 5,7 6,7&quot;,&quot;&quot;,Black,Win)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="20663568" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001266" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1023" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;overline&quot;,&quot;3,7 4,7 5,7 6,7 8,7&quot;,&quot;&quot;,Black,ForbiddenOverline)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;overline&quot;,&quot;3,7 4,7 5,7 6,7 8,7&quot;,&quot;&quot;,Black,ForbiddenOverline)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="73296763" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000790" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1024" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;white-overline&quot;,&quot;&quot;,&quot;3,7 4,7 5,7 6,7 8,7&quot;,White,Win)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;white-overline&quot;,&quot;&quot;,&quot;3,7 4,7 5,7 6,7 8,7&quot;,White,Win)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1603459522" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000823" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1025" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;five-priority&quot;,&quot;3,7 4,7 5,7 6,7 7,3 7,4 7,5 7,6 7,8&quot;,&quot;&quot;,Black,Win)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;five-priority&quot;,&quot;3,7 4,7 5,7 6,7 7,3 7,4 7,5 7,6 7,8&quot;,&quot;&quot;,Black,Win)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1689081253" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000758" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1026" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;double-four&quot;,&quot;5,7 6,7 8,7 7,5 7,6 7,8&quot;,&quot;&quot;,Black,ForbiddenDoubleFour)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;double-four&quot;,&quot;5,7 6,7 8,7 7,5 7,6 7,8&quot;,&quot;&quot;,Black,ForbiddenDoubleFour)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="788867305" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000937" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1027" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;one-open-four&quot;,&quot;5,7 6,7 8,7&quot;,&quot;&quot;,Black,Legal)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;one-open-four&quot;,&quot;5,7 6,7 8,7&quot;,&quot;&quot;,Black,Legal)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1551401997" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000889" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1028" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;same-direction-fours&quot;,&quot;4,7 6,7 8,7 10,7&quot;,&quot;&quot;,Black,ForbiddenDoubleFour)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;same-direction-fours&quot;,&quot;4,7 6,7 8,7 10,7&quot;,&quot;&quot;,Black,ForbiddenDoubleFour)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="844023715" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000832" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1029" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;double-three&quot;,&quot;6,7 8,7 7,6 7,8&quot;,&quot;&quot;,Black,ForbiddenDoubleThree)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;double-three&quot;,&quot;6,7 8,7 7,6 7,8&quot;,&quot;&quot;,Black,ForbiddenDoubleThree)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1657452884" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001125" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1030" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;fake-three&quot;,&quot;6,7 8,7 7,6 7,8&quot;,&quot;4,7 10,7&quot;,Black,Legal)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;fake-three&quot;,&quot;6,7 8,7 7,6 7,8&quot;,&quot;4,7 10,7&quot;,Black,Legal)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="196414846" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000967" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1031" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;white-double-three&quot;,&quot;&quot;,&quot;6,7 8,7 7,6 7,8&quot;,White,Legal)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;white-double-three&quot;,&quot;&quot;,&quot;6,7 8,7 7,6 7,8&quot;,White,Legal)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1943544137" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000764" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1032" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;white-double-four&quot;,&quot;&quot;,&quot;5,7 6,7 8,7 7,5 7,6 7,8&quot;,White,Legal)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;white-double-four&quot;,&quot;&quot;,&quot;5,7 6,7 8,7 7,5 7,6 7,8&quot;,White,Legal)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1130454950" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000797" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1033" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;broken-three&quot;,&quot;5,7 8,7 7,6 7,8&quot;,&quot;&quot;,Black,ForbiddenDoubleThree)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;broken-three&quot;,&quot;5,7 8,7 7,6 7,8&quot;,&quot;&quot;,Black,ForbiddenDoubleThree)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1345311357" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001343" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1034" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;winning-extensions-excluded&quot;,&quot;6,7 8,7 7,6 7,8 5,3 5,4 5,5 5,6 9,3 9,4 9,5 9,6&quot;,&quot;&quot;,Black,Legal)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;winning-extensions-excluded&quot;,&quot;6,7 8,7 7,6 7,8 5,3 5,4 5,5 5,6 9,3 9,4 9,5 9,6&quot;,&quot;&quot;,Black,Legal)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1282018714" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001023" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1035" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;overline-extensions-excluded&quot;,&quot;6,7 8,7 7,6 7,8 5,4 5,5 5,6 5,8 5,9 9,4 9,5 9,6 9,8 9,9&quot;,&quot;&quot;,Black,Legal)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;overline-extensions-excluded&quot;,&quot;6,7 8,7 7,6 7,8 5,4 5,5 5,6 5,8 5,9 9,4 9,5 9,6 9,8 9,9&quot;,&quot;&quot;,Black,Legal)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="2136131090" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000982" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1036" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;double-four-extensions-excluded&quot;,&quot;6,7 8,7 7,6 7,8 5,5 5,6 5,8 9,5 9,6 9,8&quot;,&quot;&quot;,Black,Legal)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;double-four-extensions-excluded&quot;,&quot;6,7 8,7 7,6 7,8 5,5 5,6 5,8 9,5 9,6 9,8&quot;,&quot;&quot;,Black,Legal)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="897956907" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001022" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1037" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;five-priority-over-fours-and-threes&quot;,&quot;3,7 4,7 5,7 6,7 7,5 7,6 7,8 6,6 8,8&quot;,&quot;&quot;,Black,Win)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;five-priority-over-fours-and-threes&quot;,&quot;3,7 4,7 5,7 6,7 7,5 7,6 7,8 6,6 8,8&quot;,&quot;&quot;,Black,Win)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="618875350" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000786" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1038" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;one-extension-still-legal&quot;,&quot;6,7 8,7 7,6 7,8 5,3 5,4 5,5 5,6&quot;,&quot;&quot;,Black,ForbiddenDoubleThree)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;one-extension-still-legal&quot;,&quot;6,7 8,7 7,6 7,8 5,3 5,4 5,5 5,6&quot;,&quot;&quot;,Black,ForbiddenDoubleThree)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="2004774410" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001152" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1039" name="RuleFixturesAgreeWithReferenceAndSymmetry(&quot;recursive-double-three-extensions&quot;,&quot;6,7 8,7 7,6 7,8 5,6 5,8 4,6 6,8 9,6 9,8 10,6 8,8&quot;,&quot;&quot;,Black,Legal)" fullname="EliteGomoku.Tests.GomokuRulesTests.RuleFixturesAgreeWithReferenceAndSymmetry(&quot;recursive-double-three-extensions&quot;,&quot;6,7 8,7 7,6 7,8 5,6 5,8 4,6 6,8 9,6 9,8 10,6 8,8&quot;,&quot;&quot;,Black,Legal)" methodname="RuleFixturesAgreeWithReferenceAndSymmetry" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="723472317" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.002329" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-case id="1051" name="SeededPositionsAgreeAtEveryEmptyCellForBothColors" fullname="EliteGomoku.Tests.GomokuRulesTests.SeededPositionsAgreeAtEveryEmptyCellForBothColors" methodname="SeededPositionsAgreeAtEveryEmptyCellForBothColors" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="2108994548" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.071484" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1046" name="WinsInEveryDirectionBlockFurtherPlay" fullname="EliteGomoku.Tests.GomokuRulesTests.WinsInEveryDirectionBlockFurtherPlay" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001726" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1042" name="WinsInEveryDirectionBlockFurtherPlay(1,0)" fullname="EliteGomoku.Tests.GomokuRulesTests.WinsInEveryDirectionBlockFurtherPlay(1,0)" methodname="WinsInEveryDirectionBlockFurtherPlay" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1373613220" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000576" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1043" name="WinsInEveryDirectionBlockFurtherPlay(0,1)" fullname="EliteGomoku.Tests.GomokuRulesTests.WinsInEveryDirectionBlockFurtherPlay(0,1)" methodname="WinsInEveryDirectionBlockFurtherPlay" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1042613916" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000169" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1044" name="WinsInEveryDirectionBlockFurtherPlay(1,1)" fullname="EliteGomoku.Tests.GomokuRulesTests.WinsInEveryDirectionBlockFurtherPlay(1,1)" methodname="WinsInEveryDirectionBlockFurtherPlay" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="677270746" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000138" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1045" name="WinsInEveryDirectionBlockFurtherPlay(1,-1)" fullname="EliteGomoku.Tests.GomokuRulesTests.WinsInEveryDirectionBlockFurtherPlay(1,-1)" methodname="WinsInEveryDirectionBlockFurtherPlay" classname="EliteGomoku.Tests.GomokuRulesTests" runstate="Runnable" seed="1934299305" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000130" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+          </test-suite>
+          <test-suite type="TestFixture" id="1053" name="PositionEvaluatorTests" fullname="EliteGomoku.Tests.PositionEvaluatorTests" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" testcasecount="23" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.014971" total="23" passed="23" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1078" name="EdgeThreeAndRotatedFourKeepTheirMeaning" fullname="EliteGomoku.Tests.PositionEvaluatorTests.EdgeThreeAndRotatedFourKeepTheirMeaning" methodname="EdgeThreeAndRotatedFourKeepTheirMeaning" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="17123652" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001377" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1077" name="EvaluationIsBoundedDeterministicAndAntisymmetric" fullname="EliteGomoku.Tests.PositionEvaluatorTests.EvaluationIsBoundedDeterministicAndAntisymmetric" methodname="EvaluationIsBoundedDeterministicAndAntisymmetric" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="824214218" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.003415" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1076" name="FakeExtensionsDoNotReceiveThreeBonus" fullname="EliteGomoku.Tests.PositionEvaluatorTests.FakeExtensionsDoNotReceiveThreeBonus" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.001089" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1073" name="FakeExtensionsDoNotReceiveThreeBonus(&quot;6,7 8,7 5,3 5,4 5,5 5,6 9,3 9,4 9,5 9,6&quot;)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.FakeExtensionsDoNotReceiveThreeBonus(&quot;6,7 8,7 5,3 5,4 5,5 5,6 9,3 9,4 9,5 9,6&quot;)" methodname="FakeExtensionsDoNotReceiveThreeBonus" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="735014300" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000333" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1074" name="FakeExtensionsDoNotReceiveThreeBonus(&quot;6,7 8,7 5,4 5,5 5,6 5,8 5,9 9,4 9,5 9,6 9,8 9,9&quot;)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.FakeExtensionsDoNotReceiveThreeBonus(&quot;6,7 8,7 5,4 5,5 5,6 5,8 5,9 9,4 9,5 9,6 9,8 9,9&quot;)" methodname="FakeExtensionsDoNotReceiveThreeBonus" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="126081753" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000148" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1075" name="FakeExtensionsDoNotReceiveThreeBonus(&quot;6,7 8,7 5,5 5,6 5,8 9,5 9,6 9,8&quot;)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.FakeExtensionsDoNotReceiveThreeBonus(&quot;6,7 8,7 5,5 5,6 5,8 9,5 9,6 9,8&quot;)" methodname="FakeExtensionsDoNotReceiveThreeBonus" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="2008582502" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000099" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="ParameterizedMethod" id="1061" name="GeometryIsOnlyAPotential" fullname="EliteGomoku.Tests.PositionEvaluatorTests.GeometryIsOnlyAPotential" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.002567" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1054" name="GeometryIsOnlyAPotential(&quot;.XXXX..&quot;,OpenFour)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.GeometryIsOnlyAPotential(&quot;.XXXX..&quot;,OpenFour)" methodname="GeometryIsOnlyAPotential" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="1642372301" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000334" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1055" name="GeometryIsOnlyAPotential(&quot;#X.XXX#&quot;,Four)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.GeometryIsOnlyAPotential(&quot;#X.XXX#&quot;,Four)" methodname="GeometryIsOnlyAPotential" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="6504363" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000381" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1056" name="GeometryIsOnlyAPotential(&quot;..XXX..&quot;,OpenThree)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.GeometryIsOnlyAPotential(&quot;..XXX..&quot;,OpenThree)" methodname="GeometryIsOnlyAPotential" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="1972112198" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000206" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1057" name="GeometryIsOnlyAPotential(&quot;.X.XX..&quot;,OpenThree)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.GeometryIsOnlyAPotential(&quot;.X.XX..&quot;,OpenThree)" methodname="GeometryIsOnlyAPotential" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="628859082" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000091" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1058" name="GeometryIsOnlyAPotential(&quot;##XXX..&quot;,ClosedThree)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.GeometryIsOnlyAPotential(&quot;##XXX..&quot;,ClosedThree)" methodname="GeometryIsOnlyAPotential" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="390338856" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000465" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1059" name="GeometryIsOnlyAPotential(&quot;..XX...&quot;,OpenTwo)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.GeometryIsOnlyAPotential(&quot;..XX...&quot;,OpenTwo)" methodname="GeometryIsOnlyAPotential" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="1622842541" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000093" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1060" name="GeometryIsOnlyAPotential(&quot;#XXXXX#&quot;,Five)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.GeometryIsOnlyAPotential(&quot;#XXXXX#&quot;,Five)" methodname="GeometryIsOnlyAPotential" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="485780707" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000060" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-case id="1079" name="InterruptionClearsPartialTacticalInformation" fullname="EliteGomoku.Tests.PositionEvaluatorTests.InterruptionClearsPartialTacticalInformation" methodname="InterruptionClearsPartialTacticalInformation" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="1860715992" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000732" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1071" name="OrderingRequiresVerifiedFollowups" fullname="EliteGomoku.Tests.PositionEvaluatorTests.OrderingRequiresVerifiedFollowups" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.003777" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1062" name="OrderingRequiresVerifiedFollowups(&quot;5,7 6,7 8,7&quot;,&quot;&quot;,Black,Legal,100000)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.OrderingRequiresVerifiedFollowups(&quot;5,7 6,7 8,7&quot;,&quot;&quot;,Black,Legal,100000)" methodname="OrderingRequiresVerifiedFollowups" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="1072587383" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000870" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1063" name="OrderingRequiresVerifiedFollowups(&quot;4,7 5,7 8,7&quot;,&quot;&quot;,Black,Legal,12000)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.OrderingRequiresVerifiedFollowups(&quot;4,7 5,7 8,7&quot;,&quot;&quot;,Black,Legal,12000)" methodname="OrderingRequiresVerifiedFollowups" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="2023257745" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000208" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1064" name="OrderingRequiresVerifiedFollowups(&quot;6,7 8,7&quot;,&quot;&quot;,Black,Legal,1500)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.OrderingRequiresVerifiedFollowups(&quot;6,7 8,7&quot;,&quot;&quot;,Black,Legal,1500)" methodname="OrderingRequiresVerifiedFollowups" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="320059994" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000247" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1065" name="OrderingRequiresVerifiedFollowups(&quot;6,7 8,7&quot;,&quot;4,7 10,7&quot;,Black,Legal,18)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.OrderingRequiresVerifiedFollowups(&quot;6,7 8,7&quot;,&quot;4,7 10,7&quot;,Black,Legal,18)" methodname="OrderingRequiresVerifiedFollowups" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="1932660230" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000224" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1066" name="OrderingRequiresVerifiedFollowups(&quot;4,7&quot;,&quot;5,7 6,7 8,7 7,6 7,8&quot;,White,Legal,30000)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.OrderingRequiresVerifiedFollowups(&quot;4,7&quot;,&quot;5,7 6,7 8,7 7,6 7,8&quot;,White,Legal,30000)" methodname="OrderingRequiresVerifiedFollowups" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="1448329411" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000179" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1067" name="OrderingRequiresVerifiedFollowups(&quot;6,7 8,7 7,6 7,8&quot;,&quot;&quot;,Black,ForbiddenDoubleThree,0)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.OrderingRequiresVerifiedFollowups(&quot;6,7 8,7 7,6 7,8&quot;,&quot;&quot;,Black,ForbiddenDoubleThree,0)" methodname="OrderingRequiresVerifiedFollowups" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="2020125794" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000161" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1068" name="OrderingRequiresVerifiedFollowups(&quot;&quot;,&quot;6,7 8,7 7,6 7,8&quot;,White,Legal,8000)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.OrderingRequiresVerifiedFollowups(&quot;&quot;,&quot;6,7 8,7 7,6 7,8&quot;,White,Legal,8000)" methodname="OrderingRequiresVerifiedFollowups" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="211531665" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000174" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1069" name="OrderingRequiresVerifiedFollowups(&quot;&quot;,&quot;5,7 6,7 8,7 7,5 7,6 7,8&quot;,White,Legal,100000)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.OrderingRequiresVerifiedFollowups(&quot;&quot;,&quot;5,7 6,7 8,7 7,5 7,6 7,8&quot;,White,Legal,100000)" methodname="OrderingRequiresVerifiedFollowups" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="1758652344" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000372" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1070" name="OrderingRequiresVerifiedFollowups(&quot;3,7 4,7 5,7 6,7&quot;,&quot;&quot;,Black,Win,10000000)" fullname="EliteGomoku.Tests.PositionEvaluatorTests.OrderingRequiresVerifiedFollowups(&quot;3,7 4,7 5,7 6,7&quot;,&quot;&quot;,Black,Win,10000000)" methodname="OrderingRequiresVerifiedFollowups" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="1222859003" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000169" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-case id="1072" name="ThreatIdentitiesAreDeduplicated" fullname="EliteGomoku.Tests.PositionEvaluatorTests.ThreatIdentitiesAreDeduplicated" methodname="ThreatIdentitiesAreDeduplicated" classname="EliteGomoku.Tests.PositionEvaluatorTests" runstate="Runnable" seed="2127976332" result="Passed" start-time="2026-12-04 17:54:48Z" end-time="2026-12-04 17:54:48Z" duration="0.000570" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: user-data/TestResults.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>
