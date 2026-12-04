@@ -21,4 +21,4 @@ Unity의 `Window > General > Test Runner`에서 `EliteGomoku.EditModeTests` 및 
 
 ## 개발 과정과 AI 활용 기록
 
-[개발 기록 안내와 제출 점검표](Md/Development_Records/README.md)에 따라 작업별로 질문 원문, AI 답변 요약, 실제 반영, 검증·수정을 남긴다. [공통 양식](Md/Development_Records/TEMPLATE.md)을 복사해 사용하며, [최초 기록](Md/Development_Records/2026-12-05-01-recording-workflow.md)에 기록 방식 도입과 현재 근거의 범위를 정리했다.
+[AI 사용 기록](Md/Development_Records/AI_Usage_Log.md) 한 파일에 게임 기능 구현·수정 작업만 작업 지시 대화 요약과 AI 작업 내용 요약으로 남기며, 선택한 방법과 이유 및 주요 수행 과정을 간결한 문장으로 설명한다. 기능명과 날짜를 붙인 절을 이어서 추가하며, 검증 과정과 결과는 AI 활용 기록에 포함하지 않는다.

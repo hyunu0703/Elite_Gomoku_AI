@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
 
@@ -142,7 +143,8 @@ namespace EliteGomoku.Tests
             byte[] cells = DensePosition();
             GomokuBoard board = GomokuBoard.FromPosition(cells, side);
             int expected = Minimax(cells, side, side, depth, 0);
-            SearchResult result = new GomokuAI().FindBestMove(board, depth, CandidatePolicy.FullReference);
+            SearchResult result = new GomokuAI().FindBestMove(board, depth, CandidatePolicy.FullReference,
+                algorithm: SearchAlgorithm.Negamax, ordering: MoveOrdering.None);
             Assert.That(result.Status, Is.EqualTo(SearchStatus.Completed));
             Assert.That(result.Score, Is.EqualTo(expected));
             Assert.That(result.CompletedDepth, Is.EqualTo(depth));
@@ -150,6 +152,206 @@ namespace EliteGomoku.Tests
             new GomokuAI().FindBestMove(board, depth, CandidatePolicy.Selective);
             Assert.That(new GomokuAI().FindBestMove(board, depth, CandidatePolicy.FullReference).Score, Is.EqualTo(expected));
             AssertUnchanged(board, () => new GomokuAI().FindBestMove(board, depth, CandidatePolicy.FullReference));
+        }
+
+
+        // 고정 문제군에서 가지치기와 정렬의 모든 조합을 독립 정답과 비교
+        [TestCase(CandidatePolicy.FullReference, Stone.Black)]
+        [TestCase(CandidatePolicy.FullReference, Stone.White)]
+        [TestCase(CandidatePolicy.Selective, Stone.Black)]
+        [TestCase(CandidatePolicy.Selective, Stone.White)]
+        public void AlphaBetaAndOrderingMatchUnprunedScores(CandidatePolicy policy, Stone side)
+        {
+            // 시드별 여섯 빈 칸과 깊이 1부터 3까지의 동일 후보 정책 비교
+            for (int seed = 0; seed < 4; seed++)
+            {
+                GomokuBoard board = GomokuBoard.FromPosition(SeededDensePosition(seed), side);
+
+                for (int depth = 1; depth <= 3; depth++)
+                {
+                    int expected = ReferenceScore(board, depth, 0, policy);
+
+                    foreach (SearchAlgorithm algorithm in new[] { SearchAlgorithm.Negamax, SearchAlgorithm.AlphaBeta })
+                    {
+                        foreach (MoveOrdering ordering in new[] { MoveOrdering.None, MoveOrdering.Tactical })
+                        {
+                            SearchResult result = new GomokuAI().FindBestMove(board, depth, policy, algorithm: algorithm, ordering: ordering);
+                            string context = $"{seed}/{side}/{depth}/{policy}/{algorithm}/{ordering}";
+                            Assert.That(result.Status, Is.EqualTo(SearchStatus.Completed), context);
+                            Assert.That(result.Score, Is.EqualTo(expected), context);
+                            Assert.That(ScoreChosenMove(board, result.Move, depth, policy), Is.EqualTo(expected), context + " actual move");
+                        }
+                    }
+                }
+            }
+        }
+
+
+        // 비균일 승패 값의 전술 국면에서 전체 탐색과 반환 착수 비교
+        [TestCase(Stone.Black)]
+        [TestCase(Stone.White)]
+        public void AlphaBetaMatchesTacticalFullTrees(Stone side)
+        {
+            // 양쪽 승리점이 있는 국면과 단일 방어 국면의 비균일 값 비교
+            foreach (bool hasBlackWin in new[] { true, false })
+            {
+                byte[] cells = DensePosition();
+
+                for (int x = 2; x <= 5; x++)
+                {
+                    cells[7 * 15 + x] = (byte)Stone.Black;
+                    cells[3 * 15 + x] = (byte)Stone.White;
+                }
+
+                cells[7 * 15] = (byte)Stone.White;
+                cells[7 * 15 + 6] = (byte)Stone.White;
+                cells[3 * 15] = (byte)Stone.Black;
+                cells[3 * 15 + 6] = (byte)Stone.Black;
+                cells[106] = hasBlackWin ? (byte)0 : (byte)Stone.White;
+                cells[46] = 0;
+                GomokuBoard board = GomokuBoard.FromPosition(cells, side);
+                int expected = ReferenceScore(board, 3, 0, CandidatePolicy.FullReference);
+                var distinctValues = new HashSet<int>();
+
+                foreach (int move in Candidates(board, CandidatePolicy.FullReference))
+                {
+                    distinctValues.Add(ScoreChosenMove(board, move, 3, CandidatePolicy.FullReference));
+                }
+
+                Assert.That(distinctValues.Count, Is.GreaterThan(1));
+
+                foreach (SearchAlgorithm algorithm in new[] { SearchAlgorithm.Negamax, SearchAlgorithm.AlphaBeta })
+                {
+                    foreach (MoveOrdering ordering in new[] { MoveOrdering.None, MoveOrdering.Tactical })
+                    {
+                        SearchResult result = new GomokuAI().FindBestMove(board, 3, CandidatePolicy.FullReference,
+                            algorithm: algorithm, ordering: ordering);
+                        Assert.That(result.Status, Is.EqualTo(SearchStatus.Completed));
+                        Assert.That(result.Score, Is.EqualTo(expected));
+                        Assert.That(ScoreChosenMove(board, result.Move, 3, CandidatePolicy.FullReference), Is.EqualTo(expected));
+                    }
+                }
+            }
+        }
+
+
+        // 하위 탐색의 예상하지 못한 예외에서도 실제 작업 보드 복원 확인
+        [Test]
+        public void ChildSearchExceptionRestoresWorkingBoard()
+        {
+            // 테스트 전용 리플렉션으로 자식 정렬 버퍼 누락 오류 주입
+            GomokuBoard board = GomokuBoard.FromPosition(SeededDensePosition(7), Stone.White);
+            var moves = new[] { new int[225], new int[225], new int[225] };
+            var scores = new[] { new int[225], null, new int[225] };
+            MethodInfo search = typeof(GomokuAI).GetMethod("Search", BindingFlags.Static | BindingFlags.NonPublic);
+            object[] arguments = { board, 2, 0, -PositionEvaluator.Infinity, PositionEvaluator.Infinity,
+                CandidatePolicy.FullReference, SearchAlgorithm.AlphaBeta, MoveOrdering.Tactical,
+                new RuleBudget(), CancellationToken.None, moves, scores, 0L, -1 };
+            AssertUnchanged(board, () =>
+            {
+                TargetInvocationException exception = Assert.Throws<TargetInvocationException>(() => search.Invoke(null, arguments));
+                Assert.That(exception.InnerException, Is.TypeOf<NullReferenceException>());
+            });
+        }
+
+
+        // 정렬 전후 후보 집합과 동점 인덱스 및 입력 순서 독립성 확인
+        [TestCase(CandidatePolicy.FullReference, true)]
+        [TestCase(CandidatePolicy.FullReference, false)]
+        [TestCase(CandidatePolicy.Selective, true)]
+        [TestCase(CandidatePolicy.Selective, false)]
+        public void OrderingOnlyPermutesAlreadySelectedMoves(CandidatePolicy policy, bool isRoot)
+        {
+            // 일반 후보 상한이 작동하는 국면과 양쪽 즉시 승리 국면 검사
+            foreach (GomokuBoard board in new[]
+            {
+                Position("1,1 7,7 13,13", "", Stone.White),
+                Position("3,7 4,7 5,7 6,7", "3,3 4,3 5,3 6,3", Stone.Black)
+            })
+            {
+                var moves = new int[225];
+                GomokuAI.CollectCandidates(board, moves, out int count, policy, isRoot);
+                Array.Resize(ref moves, count);
+                int[] original = (int[])moves.Clone();
+                var scores = new int[count];
+                GomokuAI.OrderMoves(board, moves, count, scores, new RuleBudget());
+                CollectionAssert.AreEquivalent(original, moves);
+
+                for (int i = 1; i < count; i++)
+                {
+                    Assert.That(scores[i], Is.LessThanOrEqualTo(scores[i - 1]));
+
+                    if (scores[i] == scores[i - 1])
+                    {
+                        Assert.That(moves[i], Is.GreaterThan(moves[i - 1]));
+                    }
+                }
+
+                Array.Reverse(original);
+                GomokuAI.OrderMoves(board, original, count, scores, new RuleBudget());
+                CollectionAssert.AreEqual(moves, original);
+
+                if (board.SideToMove == Stone.Black)
+                {
+                    Assert.That(ReferenceRenjuRules.Classify(board.CopyCells(), moves[0], Stone.Black), Is.EqualTo(MoveVerdict.Win));
+                }
+            }
+        }
+
+
+        // 모든 노드를 방문하는 참조보다 실제 컷오프가 발생하는지 확인
+        [Test]
+        public void AlphaBetaPrunesAndPreservesDeepBestMove()
+        {
+            // 여섯 빈 칸 깊이 4에서 두 색상의 점수와 반환 착수 검사
+            bool hasPruning = false;
+
+            foreach (Stone side in new[] { Stone.Black, Stone.White })
+            {
+                GomokuBoard board = GomokuBoard.FromPosition(SeededDensePosition(7), side);
+                int expected = ReferenceScore(board, 4, 0, CandidatePolicy.FullReference);
+                SearchResult reference = new GomokuAI().FindBestMove(board, 4, CandidatePolicy.FullReference,
+                    algorithm: SearchAlgorithm.Negamax, ordering: MoveOrdering.Tactical);
+                SearchResult result = new GomokuAI().FindBestMove(board, 4, CandidatePolicy.FullReference);
+                Assert.That(reference.Score, Is.EqualTo(expected));
+                Assert.That(result.Score, Is.EqualTo(expected));
+                Assert.That(ScoreChosenMove(board, result.Move, 4, CandidatePolicy.FullReference), Is.EqualTo(expected));
+                Assert.That(result.Nodes, Is.LessThanOrEqualTo(reference.Nodes));
+                hasPruning |= result.Nodes < reference.Nodes;
+                AssertUnchanged(board, () => new GomokuAI().FindBestMove(board, 4, CandidatePolicy.FullReference));
+            }
+
+            Assert.That(hasPruning, Is.True);
+        }
+
+
+        // 정렬 중단과 자식 탐색 중단의 부분 결과 폐기 및 재실행 확인
+        [TestCase(MoveOrdering.None)]
+        [TestCase(MoveOrdering.Tactical)]
+        public void AlphaBetaAbortNeverPublishesPartialScores(MoveOrdering ordering)
+        {
+            GomokuBoard board = GomokuBoard.FromPosition(SeededDensePosition(7), Stone.White);
+            bool interruptedBelowRoot = false;
+
+            foreach (long checks in new long[] { 0, 300, 1500, 5000 })
+            {
+                AssertUnchanged(board, () =>
+                {
+                    SearchResult result = new GomokuAI().FindBestMove(board, 4, CandidatePolicy.FullReference,
+                        new RuleBudget(maxChecks: checks), algorithm: SearchAlgorithm.AlphaBeta, ordering: ordering);
+                    Assert.That(result.Status, Is.EqualTo(SearchStatus.Unresolved));
+                    Assert.That(result.Move, Is.EqualTo(-1));
+                    Assert.That(result.Score, Is.Zero);
+                    Assert.That(result.CompletedDepth, Is.Zero);
+                    interruptedBelowRoot |= result.Nodes > 1;
+                });
+            }
+
+            Assert.That(interruptedBelowRoot, Is.True);
+            Assert.That(new GomokuAI().FindBestMove(board, 2, CandidatePolicy.FullReference, ordering: ordering).Score,
+                Is.EqualTo(ReferenceScore(board, 2, 0, CandidatePolicy.FullReference)));
+            Assert.Throws<ArgumentException>(() => new GomokuAI().FindBestMove(board, 1, algorithm: (SearchAlgorithm)99));
+            Assert.Throws<ArgumentException>(() => new GomokuAI().FindBestMove(board, 1, ordering: (MoveOrdering)99));
         }
 
 
@@ -205,6 +407,87 @@ namespace EliteGomoku.Tests
             board.TryPlay(112);
             Assert.That(new GomokuAI().FindBestMove(board, 1).Status, Is.EqualTo(SearchStatus.Terminal));
             Assert.That(Candidates(board, CandidatePolicy.Selective), Is.Empty);
+        }
+
+
+        // 반복 무늬에서 고정 시드로 여섯 빈 칸을 선택한 합성 국면 생성
+        private static byte[] SeededDensePosition(int seed)
+        {
+            var cells = new byte[225];
+
+            for (int index = 0; index < 225; index++)
+            {
+                cells[index] = (byte)((index % 15 + 2 * (index / 15)) % 4 < 2 ? Stone.Black : Stone.White);
+            }
+
+            var random = new Random(4100 + seed);
+            int remaining = 6;
+
+            while (remaining > 0)
+            {
+                int gap = random.Next(225);
+
+                if (cells[gap] != 0)
+                {
+                    cells[gap] = 0;
+                    remaining--;
+                }
+            }
+
+            return cells;
+        }
+
+
+        // 반환 착수의 값을 좁은 창 없이 다시 구해 경계 동점 오류 검출
+        private static int ScoreChosenMove(GomokuBoard original, int move, int depth, CandidatePolicy policy)
+        {
+            GomokuBoard board = original.Clone();
+            MoveVerdict verdict = board.TryPlay(move);
+            Assert.That(verdict == MoveVerdict.Legal || verdict == MoveVerdict.Win, Is.True);
+            return -ReferenceScore(board, depth - 1, 1, policy);
+        }
+
+
+        // 완전 모드는 독립 Minimax 및 선택적 모드는 같은 후보의 완전 재귀 사용
+        private static int ReferenceScore(GomokuBoard board, int depth, int ply, CandidatePolicy policy)
+        {
+            if (board.Outcome == GameOutcome.Draw || (board.Outcome == GameOutcome.Ongoing && board.MoveCount == 225))
+            {
+                // 승리로 끝난 마지막 칸과 꽉 찬 무승부 구분
+                return 0;
+            }
+
+            if (board.Outcome != GameOutcome.Ongoing)
+            {
+                bool isWinner = (board.Outcome == GameOutcome.BlackWin) == (board.SideToMove == Stone.Black);
+                return isWinner ? PositionEvaluator.Mate - ply : -PositionEvaluator.Mate + ply;
+            }
+
+            if (policy == CandidatePolicy.FullReference || depth == 0)
+            {
+                return Minimax(board.CopyCells(), board.SideToMove, board.SideToMove, depth, ply);
+            }
+
+            var moves = new int[225];
+            GomokuAI.CollectCandidates(board, moves, out int count, policy, ply == 0);
+            int best = -PositionEvaluator.Mate + ply;
+
+            for (int i = 0; i < count; i++)
+            {
+                board.TryPlay(moves[i]);
+
+                try
+                {
+                    int score = -ReferenceScore(board, depth - 1, ply + 1, policy);
+                    best = i == 0 ? score : Math.Max(best, score);
+                }
+                finally
+                {
+                    board.Undo();
+                }
+            }
+
+            return best;
         }
 
 

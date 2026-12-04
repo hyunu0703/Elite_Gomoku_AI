@@ -4,6 +4,8 @@ using System.Threading;
 namespace EliteGomoku
 {
     public enum CandidatePolicy { Selective, FullReference }
+    public enum SearchAlgorithm { Negamax, AlphaBeta }
+    public enum MoveOrdering { None, Tactical }
     public enum SearchStatus { Completed, NoLegalMove, Terminal, Unresolved, Cancelled, Error }
 
     /// <summary>
@@ -37,7 +39,7 @@ namespace EliteGomoku
     }
 
     /// <summary>
-    /// 전체 재계산 후보 생성과 가지치기 없는 고정 깊이 Negamax
+    /// 전체 재계산 후보 생성과 고정 깊이 Negamax 및 Alpha-Beta
     /// </summary>
     public sealed class GomokuAI
     {
@@ -189,12 +191,14 @@ namespace EliteGomoku
 
         // 실제 게임과 분리한 스냅샷의 고정 깊이 최선 착수 반환
         public SearchResult FindBestMove(GomokuBoard snapshot, int depth, CandidatePolicy policy = CandidatePolicy.Selective,
-            RuleBudget budget = null, CancellationToken token = default)
+            RuleBudget budget = null, CancellationToken token = default,
+            SearchAlgorithm algorithm = SearchAlgorithm.AlphaBeta, MoveOrdering ordering = MoveOrdering.Tactical)
         {
             // 잘못된 설정은 호출 경계에서 명시적으로 거부
-            if (snapshot == null || depth < 1 || depth > MaxDepth || !Enum.IsDefined(typeof(CandidatePolicy), policy))
+            if (snapshot == null || depth < 1 || depth > MaxDepth || !Enum.IsDefined(typeof(CandidatePolicy), policy) ||
+                !Enum.IsDefined(typeof(SearchAlgorithm), algorithm) || !Enum.IsDefined(typeof(MoveOrdering), ordering))
             {
-                throw new ArgumentException("A board, valid policy and depth from 1 to 64 are required");
+                throw new ArgumentException("A board, valid search settings and depth from 1 to 64 are required");
             }
 
             GomokuBoard board = snapshot.Clone();
@@ -206,13 +210,16 @@ namespace EliteGomoku
             {
                 // 호출별 독립 재귀 버퍼와 예산 사용
                 var buffers = new int[depth + 1][];
+                var orderingScores = new int[depth + 1][];
 
                 for (int ply = 0; ply < buffers.Length; ply++)
                 {
                     buffers[ply] = new int[GomokuBoard.CellCount];
+                    orderingScores[ply] = new int[GomokuBoard.CellCount];
                 }
 
-                int score = Search(board, depth, 0, policy, budget, token, buffers, ref nodes, out move);
+                int score = Search(board, depth, 0, -PositionEvaluator.Infinity, PositionEvaluator.Infinity,
+                    policy, algorithm, ordering, budget, token, buffers, orderingScores, ref nodes, out move);
                 SearchStatus status = board.Outcome != GameOutcome.Ongoing || board.MoveCount == GomokuBoard.CellCount
                     ? SearchStatus.Terminal : move < 0 ? SearchStatus.NoLegalMove : SearchStatus.Completed;
                 return new SearchResult(status, move, score, depth, nodes, snapshot.SideToMove, snapshot.Version);
@@ -231,9 +238,10 @@ namespace EliteGomoku
         }
 
 
-        // 모든 선택 후보의 상대 관점 점수를 반전하는 기본 Negamax
-        private static int Search(GomokuBoard board, int depth, int ply, CandidatePolicy policy, RuleBudget budget,
-            CancellationToken token, int[][] buffers, ref long nodes, out int bestMove)
+        // 동일 후보의 Negamax와 창 반전 및 복원 후 컷오프를 사용하는 Alpha-Beta
+        private static int Search(GomokuBoard board, int depth, int ply, int alpha, int beta, CandidatePolicy policy,
+            SearchAlgorithm algorithm, MoveOrdering ordering, RuleBudget budget, CancellationToken token,
+            int[][] buffers, int[][] orderingScores, ref long nodes, out int bestMove)
         {
             // 취소와 규칙 예산을 종료 및 고비용 처리보다 먼저 확인
             bestMove = -1;
@@ -259,6 +267,12 @@ namespace EliteGomoku
                 return -PositionEvaluator.Mate + ply;
             }
 
+            // 후보 선택 완료 후 순서만 변경하여 가지치기 전후 탐색 정책 유지
+            if (ordering == MoveOrdering.Tactical && count > 1)
+            {
+                OrderMoves(board, buffers[ply], count, orderingScores[ply], budget);
+            }
+
             int best = -PositionEvaluator.Infinity;
 
             for (int i = 0; i < count; i++)
@@ -277,7 +291,10 @@ namespace EliteGomoku
 
                 try
                 {
-                    score = -Search(board, depth - 1, ply + 1, policy, budget, token, buffers, ref nodes, out _);
+                    int childAlpha = algorithm == SearchAlgorithm.AlphaBeta ? -beta : -PositionEvaluator.Infinity;
+                    int childBeta = algorithm == SearchAlgorithm.AlphaBeta ? -alpha : PositionEvaluator.Infinity;
+                    score = -Search(board, depth - 1, ply + 1, childAlpha, childBeta, policy, algorithm, ordering,
+                        budget, token, buffers, orderingScores, ref nodes, out _);
                 }
                 finally
                 {
@@ -285,14 +302,60 @@ namespace EliteGomoku
                     board.Undo();
                 }
 
-                if (score > best || (score == best && (bestMove < 0 || move < bestMove)))
+                // fail-low 경계 동점을 정확한 동점으로 취급하지 않는 최초 최선 수 유지
+                if (score > best)
                 {
                     best = score;
                     bestMove = move;
                 }
+
+                if (algorithm == SearchAlgorithm.AlphaBeta)
+                {
+                    // 자식의 finally 복원 완료 후에만 탐색 창 갱신과 형제 생략
+                    alpha = Math.Max(alpha, score);
+
+                    if (alpha >= beta)
+                    {
+                        break;
+                    }
+                }
             }
 
             return best;
+        }
+
+
+        // 확정된 후보 집합을 합법 즉시 승리와 방어 및 전술 점수 순으로 정렬
+        internal static void OrderMoves(GomokuBoard board, int[] moves, int count, int[] scores, RuleBudget budget)
+        {
+            // 후보 집합 추가와 삭제 없이 동일 국면의 정렬 점수만 계산
+            Stone opponent = board.SideToMove == Stone.Black ? Stone.White : Stone.Black;
+
+            for (int i = 0; i < count; i++)
+            {
+                budget.Check();
+                int move = moves[i];
+                MoveInfo attack = PositionEvaluator.ScoreMove(board, move, board.SideToMove, budget);
+                RequireComplete(attack.Verdict);
+                MoveInfo defense = PositionEvaluator.ScoreMove(board, move, opponent, budget);
+                RequireComplete(defense.Verdict);
+                int score = attack.Verdict == MoveVerdict.Win ? PositionEvaluator.Infinity
+                    : defense.Verdict == MoveVerdict.Win ? PositionEvaluator.Mate
+                    : Math.Max(attack.OrderingScore, defense.OrderingScore);
+
+                // 작은 고정 후보 배열의 점수 내림차순 및 인덱스 오름차순 삽입
+                int slot = i;
+
+                while (slot > 0 && (scores[slot - 1] < score || (scores[slot - 1] == score && moves[slot - 1] > move)))
+                {
+                    moves[slot] = moves[slot - 1];
+                    scores[slot] = scores[slot - 1];
+                    slot--;
+                }
+
+                moves[slot] = move;
+                scores[slot] = score;
+            }
         }
 
 
