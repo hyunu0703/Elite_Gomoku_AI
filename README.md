@@ -18,3 +18,7 @@ Unity 6000.3.23f1 기반 렌주 기본룰 오목 게임. 로컬 2인 대국과 �
 Unity의 `Window > General > Test Runner`에서 `EliteGomoku.EditModeTests` 및 `EliteGomoku.PlayModeTests`를 실행한다. 별도의 프로젝트 Editor 작업 도구는 제거했다. 테스트 캡처와 결과 파일은 Git에서 제외된 `Logs`에 저장한다.
 
 설계 기준은 [알고리즘 설계서](Md/Gomoku_AI_Renju_Algorithm_Design.md), 구현 및 검증 범위는 [개발 현황](Md/Development_Status.md)을 참고한다.
+
+## 개발 과정과 AI 활용 기록
+
+[개발 기록 안내와 제출 점검표](Md/Development_Records/README.md)에 따라 작업별로 질문 원문, AI 답변 요약, 실제 반영, 검증·수정을 남긴다. [공통 양식](Md/Development_Records/TEMPLATE.md)을 복사해 사용하며, [최초 기록](Md/Development_Records/2026-12-05-01-recording-workflow.md)에 기록 방식 도입과 현재 근거의 범위를 정리했다.
