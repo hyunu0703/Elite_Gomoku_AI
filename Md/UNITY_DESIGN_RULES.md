@@ -1,5 +1,8 @@
 # Unity C# 프로젝트 설계 및 구현 규칙
 
+- 문서별 역할과 충돌 판단은 루트 `AGENTS.md`를 따른다. 구체적인 게임·AI 계약은 `Gomoku_AI_Renju_Algorithm_Design.md`, C# 작성 형식은 `Unity_CSharp_Coding_Rules.md`를 적용한다.
+- 이 문서의 일반 설계 원칙은 위 계약을 충족하는 구조를 선택하기 위한 기준이며, 확정된 규칙과 필수 검증을 생략하는 근거로 사용하지 않는다.
+
 ## 1. 객체지향 설계: SOLID
 
 ### 1.1 SRP — 단일 책임 원칙 (Single Responsibility Principle)
