@@ -281,6 +281,23 @@ namespace EliteGomoku
         // 한 방향의 양쪽 최대 연속 길이 계산
         private int RunLength(int index, int direction, Stone color)
         {
+            // 실제 판정과 보드의 즉시 승리 캐시에 동일한 길이 원천 사용
+            return RunLength(cells, index, direction, color);
+        }
+
+
+        // 중앙 가상 돌의 방향별 즉시 승리 여부 조회
+        internal static bool IsWinningDirection(byte[] position, int index, int direction, Stone color)
+        {
+            // 금수 전체 판정 없이 승리 우선 계약의 연속 길이만 분류
+            int length = RunLength(position, index, direction, color);
+            return color == Stone.Black ? length == 5 : length >= 5;
+        }
+
+
+        // 규칙 작업 공간과 보드 캐시가 공유하는 연속 길이 계산
+        private static int RunLength(byte[] position, int index, int direction, Stone color)
+        {
             // 행 경계 래핑 없이 같은 색만 합산
             int length = 1;
 
@@ -290,7 +307,7 @@ namespace EliteGomoku
                 {
                     int point = Offset(index, direction, sign * step);
 
-                    if (point < 0 || cells[point] != (byte)color)
+                    if (point < 0 || position[point] != (byte)color)
                     {
                         break;
                     }

@@ -39,7 +39,7 @@ namespace EliteGomoku
     }
 
     /// <summary>
-    /// 전체 재계산 후보 생성과 고정 깊이 Negamax 및 Alpha-Beta
+    /// 증분 기하학 캐시를 활용한 후보 생성과 고정 깊이 Negamax 및 Alpha-Beta
     /// </summary>
     public sealed class GomokuAI
     {
@@ -48,7 +48,6 @@ namespace EliteGomoku
         public const int InnerLimit = 16;
         public const int MaxDepth = 64;
         private const int TacticalThreshold = 1500;
-        private const int NeighborRadius = 2;
 
         // 호출자 버퍼에 정책별 합법 후보 작성 및 Unknown 전파
         public static MoveVerdict CollectCandidates(GomokuBoard board, int[] buffer, out int count,
@@ -92,7 +91,8 @@ namespace EliteGomoku
                         winCount += wins[index] ? 1 : 0;
                     }
 
-                    if (policy == CandidatePolicy.Selective && board.MoveCount > 0 && board[index] == Stone.Empty)
+                    // 즉시 승리 집합으로 불필요한 상대 판정을 생략하고 실제 위협은 규칙으로 재확인
+                    if (policy == CandidatePolicy.Selective && board.MoveCount > 0 && board.IsImmediateWin(index, opponent))
                     {
                         MoveVerdict other = RenjuRules.ClassifyMove(board, index, opponent, budget);
                         RequireComplete(other);
@@ -150,7 +150,7 @@ namespace EliteGomoku
                     {
                         buffer[count++] = index;
                     }
-                    else if (board.MoveCount == 0 || HasNeighbor(board, index))
+                    else if (board.MoveCount == 0 || board.IsActiveCandidate(index))
                     {
                         // 고정 점수와 인덱스를 기준으로 일반 후보만 삽입 정렬
                         int slot = ordinaryCount++;
@@ -394,28 +394,6 @@ namespace EliteGomoku
 
             bool isWinner = (board.Outcome == GameOutcome.BlackWin) == (board.SideToMove == Stone.Black);
             return isWinner ? PositionEvaluator.Mate - ply : -PositionEvaluator.Mate + ply;
-        }
-
-
-        // 행 경계를 넘지 않는 Chebyshev 거리 2 이웃 확인
-        private static bool HasNeighbor(GomokuBoard board, int index)
-        {
-            // 좌표별 경계 검사 후 기존 돌 조회
-            int x = index % GomokuBoard.Size;
-            int y = index / GomokuBoard.Size;
-
-            for (int row = Math.Max(0, y - NeighborRadius); row <= Math.Min(GomokuBoard.Size - 1, y + NeighborRadius); row++)
-            {
-                for (int column = Math.Max(0, x - NeighborRadius); column <= Math.Min(GomokuBoard.Size - 1, x + NeighborRadius); column++)
-                {
-                    if (board[row * GomokuBoard.Size + column] != Stone.Empty)
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
         }
 
 

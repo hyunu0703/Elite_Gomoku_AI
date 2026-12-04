@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace EliteGomoku
 {
-    public enum GeometricPattern { Other, OpenTwo, ClosedThree, OpenThree, Four, OpenFour, Five }
+    public enum GeometricPattern : byte { Other, OpenTwo, ClosedThree, OpenThree, Four, OpenFour, Five }
 
     /// <summary>
     /// 동일 전체 국면에서 확인된 후보의 합법성과 전술 정렬 정보
@@ -30,7 +30,7 @@ namespace EliteGomoku
     }
 
     /// <summary>
-    /// 전체 재계산 기반의 기하학적 평가와 합법 후속 수 기반 후보 정렬
+    /// 기하학적 LUT와 증분 평가 및 합법 후속 수 기반 후보 정렬
     /// </summary>
     public static class PositionEvaluator
     {
@@ -41,9 +41,20 @@ namespace EliteGomoku
         public const int MaxPointPotential = 30;
         private static readonly int[] DirectionX = { 1, 0, 1, 1 };
         private static readonly int[] DirectionY = { 0, 1, 1, -1 };
+        private static readonly GeometricPattern[] Patterns = BuildPatterns();
 
-        // 미확인 모양을 낮은 잠재력으로만 전체 집계
+        // 보드 소유의 증분 집계 점수 조회
         public static int Evaluate(GomokuBoard board, Stone perspective)
+        {
+            // 전체 재계산과 동일한 색상 관점 및 점수 상한 적용
+            Validate(board, perspective);
+            int total = board.BlackPotential - board.WhitePotential;
+            return Math.Max(-EvalMax, Math.Min(EvalMax, perspective == Stone.Black ? total : -total));
+        }
+
+
+        // 최적화와 독립적으로 유지하는 전체 재계산 참조 평가
+        internal static int EvaluateFull(GomokuBoard board, Stone perspective)
         {
             // 종료 점수는 후속 탐색의 종료 처리에 위임
             Validate(board, perspective);
@@ -58,7 +69,7 @@ namespace EliteGomoku
                     continue;
                 }
 
-                int potential = PointPotential(board, index, color);
+                int potential = PointPotentialFull(board, index, color);
                 total += color == perspective ? potential : -potential;
             }
 
@@ -66,8 +77,17 @@ namespace EliteGomoku
         }
 
 
-        // 한 교차점과 색상의 기하학적 기여를 0부터 30까지 제한
+        // 한 교차점과 색상의 캐시된 기하학적 기여 조회
         public static int PointPotential(GomokuBoard board, int index, Stone color)
+        {
+            // 범위 밖과 상대 점유 칸의 기존 반환 계약 유지
+            Validate(board, color);
+            return index < 0 || index >= GomokuBoard.CellCount ? 0 : board.GetPotential(index, color);
+        }
+
+
+        // LUT를 사용하지 않는 교차점 잠재력 참조 계산
+        internal static int PointPotentialFull(GomokuBoard board, int index, Stone color)
         {
             // 비어 있는 칸의 가상 모양도 합법성 보장 없이 잠재력만 반환
             Validate(board, color);
@@ -87,6 +107,111 @@ namespace EliteGomoku
             }
 
             return Math.Min(MaxPointPotential, total);
+        }
+
+
+        // 주변 여덟 칸의 2비트 키를 기하학적 패턴으로 변환
+        internal static GeometricPattern LookupPattern(int key)
+        {
+            // 0 빈 칸과 1 자기 돌 및 2 상대 돌과 3 경계의 고정 키
+            return Patterns[key];
+        }
+
+
+        // 보드의 중앙 가상 돌 주변 네 칸씩 인코딩
+        internal static GeometricPattern ClassifyDirection(GomokuBoard board, int anchor, Stone color, int direction)
+        {
+            // 중앙 점유 여부는 보드 캐시에서 처리
+            int key = 0;
+            int shift = 0;
+
+            for (int distance = -4; distance <= 4; distance++)
+            {
+                if (distance == 0)
+                {
+                    continue;
+                }
+
+                int point = Offset(anchor, direction, distance);
+                int value = point < 0 ? 3 : board[point] == Stone.Empty ? 0 : board[point] == color ? 1 : 2;
+                key |= value << shift;
+                shift += 2;
+            }
+
+            return Patterns[key];
+        }
+
+
+        // 문자열 할당 없는 LUT 초기화와 중앙 포함 구간 집계
+        private static GeometricPattern[] BuildPatterns()
+        {
+            // 상대 돌과 경계는 같은 차단 의미로 처리
+            var patterns = new GeometricPattern[65536];
+            var line = new int[9];
+            line[4] = 1;
+
+            for (int key = 0; key < patterns.Length; key++)
+            {
+                int bits = key;
+
+                for (int point = 0; point < 9; point++)
+                {
+                    if (point == 4)
+                    {
+                        continue;
+                    }
+
+                    line[point] = bits & 3;
+                    bits >>= 2;
+                }
+
+                GeometricPattern best = GeometricPattern.Other;
+
+                for (int start = 0; start <= 4; start++)
+                {
+                    int stones = 0;
+                    bool isBlocked = false;
+
+                    for (int point = start; point < start + 5; point++)
+                    {
+                        stones += line[point] == 1 ? 1 : 0;
+                        isBlocked |= line[point] >= 2;
+                    }
+
+                    if (!isBlocked)
+                    {
+                        GeometricPattern pattern = stones == 5 ? GeometricPattern.Five : stones == 4 ? GeometricPattern.Four
+                            : stones == 3 ? GeometricPattern.ClosedThree : stones == 2 ? GeometricPattern.OpenTwo : GeometricPattern.Other;
+                        best = (GeometricPattern)Math.Max((int)best, (int)pattern);
+                    }
+                }
+
+                for (int start = 1; start <= 4; start++)
+                {
+                    if (line[start - 1] != 0 || line[start + 4] != 0)
+                    {
+                        continue;
+                    }
+
+                    int stones = 0;
+                    bool isBlocked = false;
+
+                    for (int point = start; point < start + 4; point++)
+                    {
+                        stones += line[point] == 1 ? 1 : 0;
+                        isBlocked |= line[point] >= 2;
+                    }
+
+                    if (!isBlocked && stones >= 3)
+                    {
+                        best = (GeometricPattern)Math.Max((int)best, (int)(stones == 4 ? GeometricPattern.OpenFour : GeometricPattern.OpenThree));
+                    }
+                }
+
+                patterns[key] = best;
+            }
+
+            return patterns;
         }
 
 
@@ -159,6 +284,22 @@ namespace EliteGomoku
         // 합법 후보의 후속 완성점과 열린 사 연장을 확인한 정렬 정보 생성
         public static MoveInfo ScoreMove(GomokuBoard board, int index, Stone color, RuleBudget budget = null)
         {
+            // LUT의 필요조건으로만 전술 후보를 거르고 확정 판정은 규칙에 위임
+            return AnalyzeMove(board, index, color, budget, true);
+        }
+
+
+        // 기하학적 캐시 필터를 사용하지 않는 전술 참조 계산
+        internal static MoveInfo ScoreMoveFull(GomokuBoard board, int index, Stone color, RuleBudget budget = null)
+        {
+            // 최적화 전의 전체 후속 수 열거 경로 유지
+            return AnalyzeMove(board, index, color, budget, false);
+        }
+
+
+        // 동일 규칙 쿼리로 후보의 후속 위협과 정렬 점수 분석
+        private static MoveInfo AnalyzeMove(GomokuBoard board, int index, Stone color, RuleBudget budget, bool useCache)
+        {
             // 실제 게임의 오프닝과 종료는 외부 착수 API에서 별도 확인
             Validate(board, color);
             budget = budget ?? new RuleBudget();
@@ -167,6 +308,19 @@ namespace EliteGomoku
             if (verdict != MoveVerdict.Legal)
             {
                 return new MoveInfo(verdict, 0, 0, 0, verdict == MoveVerdict.Win ? Mate : 0);
+            }
+
+            // 삼과 사의 기하학적 필요조건이 없는 후보의 후속 전술 열거 생략
+            bool mayHaveThreat = false;
+
+            for (int direction = 0; direction < 4; direction++)
+            {
+                mayHaveThreat |= board.GetPattern(index, color, direction) >= GeometricPattern.ClosedThree;
+            }
+
+            if (useCache && !mayHaveThreat)
+            {
+                return new MoveInfo(verdict, 0, 0, 0, PointPotential(board, index, color));
             }
 
             byte[] cells = board.CopyCells();
@@ -194,7 +348,8 @@ namespace EliteGomoku
                     hasOpenFour |= ends.Count >= 2;
                 }
 
-                int score = hasOpenFour || fours.Count >= 2 ? 100000 : fours.Count > 0 && threes.Count > 0 ? 30000 : fours.Count > 0 ? 12000 : threes.Count >= 2 ? 8000 : threes.Count > 0 ? 1500 : PointPotential(board, index, color);
+                int potential = useCache ? PointPotential(board, index, color) : PointPotentialFull(board, index, color);
+                int score = hasOpenFour || fours.Count >= 2 ? 100000 : fours.Count > 0 && threes.Count > 0 ? 30000 : fours.Count > 0 ? 12000 : threes.Count >= 2 ? 8000 : threes.Count > 0 ? 1500 : potential;
                 return new MoveInfo(verdict, fours.Count, threes.Count, wins.Count, score);
             }
             catch (RuleInterruptedException)
@@ -333,7 +488,7 @@ namespace EliteGomoku
 
 
         // 중앙을 포함하는 전체 대칭 구간의 참조 문자열 생성
-        private static string ReadLine(GomokuBoard board, int anchor, Stone color, int direction)
+        internal static string ReadLine(GomokuBoard board, int anchor, Stone color, int direction)
         {
             // 보드 끝을 명시적인 경계 문자로 변환
             var line = new char[GomokuBoard.Size * 2 - 1];
@@ -349,7 +504,7 @@ namespace EliteGomoku
 
 
         // 행 래핑 없는 방향 좌표 변환
-        private static int Offset(int index, int direction, int distance)
+        internal static int Offset(int index, int direction, int distance)
         {
             // 고정 크기 보드의 양 축 경계 확인
             int x = index % GomokuBoard.Size + DirectionX[direction] * distance;

@@ -538,7 +538,7 @@ namespace EliteGomoku.Tests
             if (depth == 0)
             {
                 return hasWin ? (side == root ? 1 : -1) * (PositionEvaluator.Mate - ply - 1)
-                    : PositionEvaluator.Evaluate(GomokuBoard.FromPosition(cells, side), root);
+                    : PositionEvaluator.EvaluateFull(GomokuBoard.FromPosition(cells, side), root);
             }
 
             int best = side == root ? -PositionEvaluator.Infinity : PositionEvaluator.Infinity;
@@ -620,6 +620,7 @@ namespace EliteGomoku.Tests
         {
             GomokuBoard before = board.Clone();
             action();
+            PositionEvaluatorTests.AssertCaches(board);
             CollectionAssert.AreEqual(before.CopyCells(), board.CopyCells());
             Assert.That(board.SideToMove, Is.EqualTo(before.SideToMove));
             Assert.That(board.Outcome, Is.EqualTo(before.Outcome));
@@ -629,6 +630,7 @@ namespace EliteGomoku.Tests
             GomokuBoard after = board.Clone();
             Assert.That(after.Undo(), Is.EqualTo(before.Undo()));
             CollectionAssert.AreEqual(before.CopyCells(), after.CopyCells());
+            PositionEvaluatorTests.AssertCaches(after);
         }
     }
 }
