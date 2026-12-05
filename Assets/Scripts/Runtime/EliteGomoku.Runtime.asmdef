@@ -1,5 +1,0 @@
-{
-    "name": "EliteGomoku.Runtime",
-    "rootNamespace": "EliteGomoku",
-    "references": ["EliteGomoku.Core", "UnityEngine.UI"]
-}

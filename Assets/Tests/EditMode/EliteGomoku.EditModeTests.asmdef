@@ -1,7 +1,0 @@
-{
-    "name": "EliteGomoku.EditModeTests",
-    "rootNamespace": "EliteGomoku.Tests",
-    "references": ["EliteGomoku.Core", "EliteGomoku.Runtime", "UnityEngine.UI", "Unity.InputSystem"],
-    "includePlatforms": ["Editor"],
-    "optionalUnityReferences": ["TestAssemblies"]
-}
