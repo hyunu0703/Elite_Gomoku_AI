@@ -2,8 +2,8 @@
 
 - 기준일: 2026-12-05
 - 개발 기준: 루트 `AGENTS.md`, 알고리즘 설계서 14장 구현 순서, C# 코딩 규칙 및 Unity 설계 규칙
-- 현재 범위: 1단계 로컬 2인 대국, 2단계 패턴 참조 분류·평가, 3단계 후보 생성·기본 Negamax, 4단계 Alpha-Beta·탐색 정렬, 5단계 착수·복원 증분 캐시와 LUT, 6단계 Zobrist 해시와 TT, 7단계 반복 심화·시간 제한·취소와 AI 턴 연결
-- AI 착수 탐색: 기존 고정 깊이 API 보존, TT OFF 반복 심화와 사람 흑·AI 백 화면 연결 구현. 강함 측정은 미수행
+- 현재 범위: 1단계 로컬 2인 대국, 2단계 패턴 참조 분류·평가, 3단계 후보 생성·기본 Negamax, 4단계 Alpha-Beta·탐색 정렬, 5단계 착수·복원 증분 캐시와 LUT, 6단계 Zobrist 해시와 TT, 7단계 반복 심화·시간 제한·취소와 AI 턴 연결, 8단계 VCF 공격·방어
+- AI 착수 탐색: 기존 고정 깊이 API 보존, TT OFF 반복 심화와 VCF 공격·방어, 사람 흑·AI 백 화면 연결 구현. 강함 측정은 미수행
 
 AI 활용 이력은 [AI 사용 기록](Development_Records/AI_Usage_Log.md) 한 파일에 게임 기능 구현·수정 작업의 지시 대화와 AI 작업 내용을 문장으로 요약한다. 현재 문서는 구현·검증 범위를 관리한다. 검증 자료 보관용 폴더는 별도로 만들지 않는다.
 
@@ -15,6 +15,7 @@ AI 활용 이력은 [AI 사용 기록](Development_Records/AI_Usage_Log.md) 한 
 | `Assets/Scripts/Core/RenjuRules.cs` | 흑 정확한 5목, 백 5목 이상, 승리 우선, 장목·사사·재귀 삼삼, 예산 중단 시 Unknown |
 | `Assets/Scripts/Core/PositionEvaluator.cs` | 65,536개 기하학적 LUT, 증분 정적 평가와 전체 재계산 참조, 합법 후속 완성점·연장에 기반한 후보 정렬 정보와 필터 없는 참조 경로 |
 | `Assets/Scripts/Core/GomokuAI.cs` | 정확한 합법 후보, 선택적/완전 참조 정책, 스냅샷 기반 고정 깊이 Negamax/Alpha-Beta 및 TT OFF 반복 심화, 단일 시간·작업·누적 노드 예산, 착수 후 보드 확정과 취소 우선 |
+| `Assets/Scripts/Core/ThreatSearch.cs` | 최대 24 ply의 실제 교대 VCF OR/AND 증명, 모든 합법 응수 확인, 실제 방어 착수 후 전체 상대 VCF 재탐색, 중단·예외 복원 |
 | `Assets/Scripts/Core/TranspositionTable.cs` | 호출 전용 고정 슬롯 TT, 전체 키·정책 문맥, 깊이·경계·메이트 거리 정규화와 후보 힌트 |
 | `Assets/Scripts/Runtime/GomokuGame.cs` | 실제 보드·모드 소유, 사람 판정과 백 AI 작업, 게임·작업·턴·버전·모드 문맥 확인, 확정 보드 적용과 복구·재시도·취소 |
 | `Assets/Scripts/Runtime/GomokuView.cs` | 씬에 직렬화된 UI 참조 검증, 착수 버튼 입력 전달, 텍스트와 돌의 색상·활성 상태 및 마지막 수 표식 갱신 |
@@ -191,7 +192,7 @@ dotnet Temp/StageSixBenchmark/bin/Release/net10.0/EliteGomoku.EditModeTests.dll
 
 - `FindTimedMove`는 Selective + AlphaBeta + Tactical + TT OFF다. 하나의 RuleBudget과 토큰·경과 시간·작업 한도 및 누적 노드 수를 스냅샷 준비부터 모든 반복과 결과 보드 확정까지 공유한다. 목표 1,800ms 이후 새 깊이를 시작하지 않고 최대 2,000ms에서 협력적으로 중단한다. 깊이는 남은 빈 칸 이하로 제한한다.
 - 중앙 또는 좌표 인덱스 순서의 검증된 기본수를 보관한다. 검색과 같은 예산의 착수 후 스냅샷 확정이 모두 끝난 반복만 결과를 교체한다. 첫 반복에는 이전 깊이 힌트가 없고, 이후에는 직전 완료 수가 현재 루트 후보에 포함될 때만 순서를 옮긴다. 기존 고정 깊이 API와 TT on/off 정책은 유지했다.
-- 깊이 0 Completed는 점수 0의 검증된 기본수다. 기본수도 없으면 Unresolved, 전수 검사 결과 합법수가 없으면 NoLegalMove, 원래 종료/만석이면 Terminal이다. 취소는 확정 착수보다 우선하며 예외는 기존 착수 없이 Error와 원인을 반환한다.
+- 7단계 당시 깊이 0 Completed는 점수 0의 검증된 기본수다. 8단계부터는 Source로 기본수와 VCF를 구분한다. 기본수도 없으면 Unresolved, 전수 검사 결과 합법수가 없으면 NoLegalMove, 원래 종료/만석이면 Terminal이다. 취소는 확정 착수보다 우선하며 예외는 기존 착수 없이 Error와 원인을 반환한다.
 - GomokuGame이 모드와 실제 보드 및 작업 수명을 소유한다. AI는 독립 작업에서 확정한 NextBoard만 반환하며 활성 객체·게임/요청 ID·버전·수·색·모드·빈 칸·판정·착수 후 문맥을 검사한 뒤 한 번 교체한다. 메인 스레드 AI 적용 경로에는 TryPlay/IsLegal이 없다.
 - 직렬화된 Sidebar 토글은 초기 OFF이며 ON에서는 사람 흑·AI 백이다. 첫 수 이후와 작업 중에는 잠기고, 새 대국은 모드를 유지한다. AI 대기/복구에서는 보드를 잠그고 새 대국을 유지하며, 복구 재시도만 새 독립 작업을 시작한다. 취소된 과거 결과와 finally는 새 작업의 보드·UI·입력 상태를 변경하지 않는다. 신규 테스트 meta는 검증용 Unity가 생성한 파일을 복사했다.
 
@@ -249,13 +250,79 @@ AMD Ryzen 7 9800X3D 8-Core Processor / Windows 11 build 10.0.26300 / Unity 6000.
 
 ### 미실행 및 남은 범위
 
-7단계의 E1~E4·P1~P3와 Unity 두 어셈블리 및 지정 세 국면 측정은 위 범위에서 실행했으며 최종 실패·스킵은 없다. Unity Windows Release 플레이어 빌드·배포, 사람이 직접 조작하는 수동 장치 대국, 프로세스 재시작 냉간 성능·P95·승률·강함은 실행하지 않았다. 빈 보드의 Runtime AI 요청→적용은 사람 흑 첫 수 계약상 해당 없음이다. 기존 화면의 다른 종횡비 대응은 수정하지 않았으며 포인터 회귀는 16:9에서 수행했다. 8단계 VCF/VCT·전술 확장 및 커밋·푸시·PR은 수행하지 않았다.
+7단계의 E1~E4·P1~P3와 Unity 두 어셈블리 및 지정 세 국면 측정은 위 범위에서 실행했으며 최종 실패·스킵은 없다. Unity Windows Release 플레이어 빌드·배포, 사람이 직접 조작하는 수동 장치 대국, 프로세스 재시작 냉간 성능·P95·승률·강함은 실행하지 않았다. 빈 보드의 Runtime AI 요청→적용은 사람 흑 첫 수 계약상 해당 없음이다. 기존 화면의 다른 종횡비 대응은 수정하지 않았으며 포인터 회귀는 16:9에서 수행했다. 7단계 당시에는 8단계 VCF/VCT·전술 확장 및 커밋·푸시·PR을 수행하지 않았다.
+
+## 8단계 VCF 공격·방어 (2026-12-05)
+
+작업 요약은 [VCF 공격·방어 AI 활용 기록](Development_Records/AI_Usage_Log.md#vcf-공격방어-2026-12-05)에 연결한다. 시작 HEAD는 지시서의 `8ddf8576c9ad155b0d62a55e41b0fb7f55d93951`이며 시작 변경은 없었다. 이번 작업은 허용한 코드 3개·테스트 3개·현황/활용 기록 2개와 Unity 생성 신규 meta 2개에 한정했다. Runtime·UI·씬·프로젝트 설정과 규칙 판정 로직은 변경하지 않았다.
+
+### 구현 계약
+
+- ThreatSearch는 고정 공격자와 최대 24 ply(남은 빈 칸 이하)를 사용한다. 종료를 깊이보다 먼저 처리하며 진행 국면 깊이 0은 NotProven이다. 즉시 승리 후보는 실제 TryPlay로 우선 확인하고, 나머지 공격은 착수 후 공격자의 합법 완성점이 존재하는 수만 허용한다. 방어는 즉시 승리 반격과 모든 합법 응수를 전수 확인한다. 두 완성점이나 경로 하나만으로 증명을 단축하지 않는다.
+- 성공·실패·Unknown·취소·예외에서 모든 자식의 finally/Undo로 보드·턴·결과·버전·해시·증분 캐시를 복원한다. 반환 직전에도 공유 마감과 취소를 재확인한다. 위협 캐시와 TT는 사용하지 않는다.
+- FindTimedMove는 기존 동일 RuleBudget·Stopwatch·토큰·작업 카운트·누적 노드를 사용한다. 기본수 확보 후 자기 공격 → 상대 차례의 가상 확인 → 실제 내 수 이후 상대 전체 VCF 재탐색 순서다. 가상 보드는 실제 패스나 적용에 사용하지 않는다. 상대 NotProven은 이 깊이의 재증명 부재이며 일반적인 안전이나 무승부가 아니다.
+- VCF 구간은 min(전체 마감, 진입 시각 + floor(최대 시간/4)) 안에 한정한다. 기본 전체 2,000ms에 별도 시간을 더하지 않는다. finally에서 구간 마감만 제거하며 하위 마감 중단 후 남은 전체 예산으로 반복 심화를 계속한다. 준비된 자기 VCF → 확인한 방어 → 마지막 완료 반복 → 기본수 순서다. 취소는 모두 폐기하며 예외는 원인을 보존한 Error다.
+- 결과 Source는 None/Fallback/Iterative/VcfWin/VcfDefense다. VCF는 Completed, 일반 탐색 완료 깊이 0, 점수 0이며 착수 후 NextBoard까지 같은 구간에서 준비한 결과만 사용한다. VCF OFF는 기존 깊이·점수·착수 가치와 예산 경계 경로를 보존하고 FindBestMove는 VCF를 호출하지 않는다.
+
+### 최종 실제 실행
+
+| 실행 | 실제 결과 | 원본 |
+| --- | --- | --- |
+| Unity 6000.3.23f1 컴파일 / EliteGomoku.EditModeTests 전체 | 143건 통과, 실패·스킵 0 | `Logs/StageEightEditModeResults.xml`, `Logs/StageEightEditMode.log` |
+| Unity 6000.3.23f1 EliteGomoku.PlayModeTests 전체 | 13건 통과, 실패·스킵 0 | `Logs/StageEightPlayModeResults.xml`, `Logs/StageEightPlayMode.log` |
+| .NET 10 Release 보조 실행 | 142건 통과, 실패·스킵 0. 마지막 반환 직전 Check와 참조 만석 처리 보강 전 중간 소스의 보조 결과이며 Unity 최종 실행과 구분 | `Logs/StageEightDotNetResults.xml`, `Logs/StageEightDotNet.log` |
+
+- V1: 흑/백 즉시 승리(깊이 1), 열린 사(깊이 3), 진행 국면 깊이 0, 다중 사의 깊이 3 NotProven / 깊이 5 ProvenWin과 반환 첫 수를 독립 참조로 재생했다. 다중 사는 흑 (0,7), 백 (1,7),(2,7),(4,7),(3,5),(3,6), 백 차례다.
+- V2: 수비자의 즉시 승리, 막으면서 열린 사를 만드는 반격, 여러 합법 응수, 유일 차단점의 흑 장목 금수, 흑 금수 공격과 합법 완성점 부재, 백 장목 및 교차 방향 흑 정확히 5 우선 규칙을 확인했다. 국면의 전체 좌표·차례·공격자·깊이·기대 결과는 GomokuVcfTests에 기록했다.
+- V3: 실제 방어 이후 상대 VCF의 완료된 NotProven, 독립적인 두 VCF 중 첫 경로만 막는 가짜 방어, 모든 후보에도 방어 없음, 방어 검증 중단을 구분했다. 가짜 방어 뒤 다른 경로를 독립 참조로 확인했으며 전체 FindDefense는 -1을 반환했다. 실제 AI 결과에서 유효 방어는 VcfDefense이고 가짜 방어/중단은 그 출처로 선택하지 않았다. 방어 확인 실패만으로 패배를 만들지 않았다.
+- V4~V5: 공격 OR·방어 AND의 고정 노드 한도, 실제 RuleBudget 작업 한도, 제어된 취소·예외와 부분 결과 폐기 및 전체 상태 복원을 확인했다. 같은 시계의 구간 마감을 0으로 설정하는 결정적 주입으로 하위 마감 제거 후 Iterative 재개를 확인했다. VCF 준비 직후 실제 작업 한도와 취소, 방어 시작 취소, 전체/노드 한도와 기본수 보존, 증명 부재, Error 원인·착수 없음 및 VCF OFF의 7단계 깊이·점수·착수 가치·누적 한도·취소 회귀를 확인했다. Sleep은 사용하지 않았다.
+- V6: 실제 SampleScene의 기본 엔진이 만든 VcfWin 결과가 NextBoard 적용 경로를 통해 백돌 한 수만 추가하고 흑 차례/백 승리 종료로 전환했다. 종료 후 추가 입력도 거부했다. 기존 로컬 2인·AI 재시도·새 대국·지연 결과·씬 종료 회귀도 위 전체 실행에 포함했다.
+
+독립 ReferenceVcf는 byte 배열과 기존 ReferenceRenjuRules의 전체 빈 칸 판정을 사용하며 구현측 캐시·후보 생성·ThreatSearch를 오라클로 호출하지 않는다. 필승의 반환 첫 수와 모든 합법 응수를 별도로 재생했으며 불일치 0건이다. 외부 엔진이나 100문제 해결률 검증이 아니다.
+
+첫 .NET 컴파일은 테스트에서 기존 private 헬퍼를 호출해 실패했으며 새 테스트 내부의 착수 재생 비교로 수정했다. 이 컴파일 실패 로그는 재실행에서 덮어써 별도로 보존하지 못했다. 첫 Unity 실행은 제한 환경에서 로그 없이 종료되어 Temp 검증 복사본 실행 권한을 확장했다. 첫 Unity Edit Mode는 137건 중 136건 통과였다. 노드 1개로 즉시 승리 증명이 가능한 국면에 기본수를 기대한 테스트를 여러 노드가 필요한 열린 사 국면으로 수정했다. 최초 실패 원본은 `Logs/StageEightEditModeFirstResults.xml`·`Logs/StageEightEditModeFirst.log`·`Logs/StageEightDotNetFirstResults.xml`에 남겼다. 중간 통과 로그는 Second/Third/BeforeAllocation 접미사로 보존했다. 최종 소스와 검증 복사본의 SHA-256은 `Logs/StageEightSourceHashes.json`에 보관한다. 신규 두 meta는 같은 Unity가 생성한 파일을 원본에 복사했다. 전체 실행 뒤 마지막 변경은 함수·분기 사이 공백 정리뿐이며 Unity 재컴파일과 다중 사 독립 참조 검사 1건도 다시 통과했다(Logs/StageEightSpacingResults.xml, Logs/StageEightSpacing.log). 범위 점검에서 ShaderGraphSettings.asset의 내용이 동일한 자동 LF 변경을 확인하여 원래 CRLF로 복원했고 최종 허용 목록 밖 변경은 없다.
+
+### VCF OFF / ON 제한 비교
+
+AMD Ryzen 7 9800X3D(8코어/16스레드), Windows 11 build 10.0.26300, Windows x64 Unity 6000.3.23f1 Editor Mono, batchmode Edit Mode Test Runner의 동일 런타임·빌드에서 측정했다. Release 플레이어·수동 대국 측정이 아니다. CPU/조건은 `Logs/StageEightCpu.json`·`Logs/StageEightMachine.json`에 있다. 기본 target=1,800ms / maximum=2,000ms / maxDepth=16 / maxNodes=maxChecks=long.MaxValue / Selective·AlphaBeta·Tactical·TT OFF / 고정 좌표·난수 없음이다.
+
+각 입력의 OFF와 ON에서 준비 1회(sample=0) 후 OFF→ON을 5회 교대했다. 시간은 같은 테스트 스레드에서 FindTimedMove 진입 직전부터 반환까지이며 결과 출력과 집계는 밖이다. VCF 시간은 공유 시계의 구간 진입~finally 경과이며 노드는 같은 누적 카운터의 차이다. 관리 할당량은 현재 스레드 GC.Alloc 발생 횟수이며 작은 측정 하네스 비용을 포함한다. Mono 바이트 API가 모든 표본에서 0을 반환해 이를 실제 0B로 해석하지 않았고 최종 allocBytes=-1로 표시했다. 대신 Unity [공식 ProfilerRecorder 예제](https://docs.unity3d.com/6000.3/Documentation/ScriptReference/Unity.Profiling.ProfilerRecorderOptions.SumAllSamplesInFrame.html)의 SumAllSamplesInFrame·CollectOnlyOnCurrentThread·Stop 후 sample.Count로 횟수를 기록했다. 바이트 단위 정확한 Unity 누적 할당량은 미측정이며 .NET 중간 보조 로그의 바이트 값과 혼합하지 않는다. 초기 alloc=0 측정은 최종 비교에서 제외했다.
+
+- middle: 중앙부터 인덱스 112,113,97,127,98,126,81,141,95,129,65를 합법 교대 착수한 11수·백 차례.
+- multi5: 위 V1 다중 사 좌표, 백 차례.
+- defense: 흑 (1,7),(2,7),(3,7),(4,7), 백 (0,7), 백 차례. 첫 확인과 실제 방어 후 전체 재검사는 모두 최대 24 ply(남은 칸 수 제한).
+
+| 입력 / 모드 | 작업 ms 중앙값 (최대) | VCF ms 중앙값 (최대) | VCF / 전체 노드 범위 | 출처 / 완료 깊이 | GC.Alloc 횟수 중앙값 (최대) |
+| --- | ---: | ---: | --- | --- | ---: |
+| middle / OFF | 2000.088 (2000.138) | 0 (0) | 0~0 / 1637~1846 | Iterative / 2 | 2362199 (2393529) |
+| middle / ON | 14.205 (20.339) | 14 (20) | 315~315 / 315~315 | VcfWin / 0 | 4202 (4202) |
+| multi5 / OFF | 2000.053 (2000.257) | 0 (0) | 0~0 / 1376~1577 | Iterative / 2 | 2337993 (2392874) |
+| multi5 / ON | 34.151 (42.567) | 34 (42) | 745~745 / 745~745 | VcfWin / 0 | 10132 (10132) |
+| defense / OFF | 2000.059 (2000.148) | 0 (0) | 0~0 / 1694~1930 | Iterative / 4 | 2493521 (2559415) |
+| defense / ON | 13.227 (16.092) | 13 (16) | 108~108 / 108~108 | VcfDefense / 0 | 3267 (3267) |
+
+전체 36표본의 입력 225칸·차례·시간·VCF 시간/노드·전체 노드·상태·출처·깊이·중단 사유·관리 할당 횟수는 `Logs/StageEightUnityBenchmark.log`·`Logs/StageEightUnityBenchmark.json`와 Edit Mode XML에 있다. 준비 후 전부 Completed이며 OFF는 MaximumTime, ON은 VcfWin 또는 VcfDefense 완료다. 이번 세 입력은 VCF 구간 중단을 측정하지 않았으며 중단 경계는 별도 결정적 회귀에서 확인했다. 5표본의 시간이나 할당 횟수로 엄격한 2초 보장·P95·승률·강함 또는 일반적인 성능 개선을 주장하지 않는다.
+
+재현 명령(저장소 루트, 각 Unity 실행은 순차):
+
+```powershell
+$unityPath = 'C:\Program Files\Unity\Hub\Editor\6000.3.23f1\Editor\Unity.exe'
+# Start-Process -WindowStyle Hidden, 최종 허용 소스를 Temp/StageSixUnity에 먼저 동기화
+& $unityPath -batchmode -nographics -projectPath "$PWD/Temp/StageSixUnity" -runTests -testPlatform EditMode -assemblyNames EliteGomoku.EditModeTests -testResults "$PWD/Logs/StageEightEditModeResults.xml" -logFile "$PWD/Logs/StageEightEditMode.log"
+& $unityPath -batchmode -projectPath "$PWD/Temp/StageSixUnity" -runTests -testPlatform PlayMode -assemblyNames EliteGomoku.PlayModeTests -testResults "$PWD/Logs/StageEightPlayModeResults.xml" -logFile "$PWD/Logs/StageEightPlayMode.log"
+git diff --check
+git status --short
+```
+
+### 미실행과 남은 범위
+
+지시서의 독립 참조·Unity 전체 검사·세 국면 OFF/ON 비교는 위 범위에서 실행했다. 관리 할당은 발생 횟수로 측정했으며 Unity 누적 바이트는 API 한계로 미측정이다. Windows Release 플레이어·배포, 수동 장치 대국, 100문제 VCF 해결률, 외부 엔진/사람 상대 승률, P95·엄격한 시간 보장은 실행하지 않았다. 9단계 VCT·전술 확장과 커밋·푸시·PR은 수행하지 않았다.
 
 ## 남은 단계와 검증 한계
 
-- 7단계 구현과 이번 검증 결과는 위 기록을 따른다. 8단계 VCF는 구현하지 않았다.
-- 이후 단계: VCF, VCT·전술 확장 순서. 이번 작업에서는 진행하지 않았다.
-- 기하학적 증분 캐시와 전체 재계산 비교 및 해시·TT의 문맥·정책별 분리와 복원은 앞의 5·6단계 기록을 따른다. 해당 기존 회귀도 이번 7단계 전체 테스트에 포함했다.
+- 7단계 당시 결과는 위 이력과 구분한다. 8단계 VCF 구현과 위 회귀 검증을 수행했다. 관리 할당은 횟수로 측정했으며 정확한 바이트 수는 미측정이다.
+- 이후 단계: 9단계 VCT·전술 확장. 이번 작업에서는 진행하지 않았다.
+- 기하학적 증분 캐시와 전체 재계산 비교 및 해시·TT의 문맥·정책별 분리와 복원은 앞의 5·6단계 기록을 따른다. 해당 기존 회귀도 이번 8단계 전체 테스트에 포함했다.
 - 금수 참조기는 별도 구현이지만 동일 문서에 기반한다. 알려진 외부 정답 문제군으로 규칙 검증 범위를 계속 확장해야 한다.
 - 재귀 판정의 할당 최소화와 성능 개선은 아직 수행하지 않았다. 제한 시간은 협력적 중단이며 엄격한 실시간 보장이 아니다.
 - Unity Windows Release 플레이어 빌드·배포, 실제 사람 대국, AI 강함과 실전 성능은 미검증이다. 위 .NET 국면별 측정과 구분한다.

@@ -473,7 +473,7 @@ namespace EliteGomoku.Tests
                         {
                             var ai = new GomokuAI();
                             var watch = System.Diagnostics.Stopwatch.StartNew();
-                            result = ai.FindTimedMove(input);
+                            result = ai.FindTimedMove(input, useVcf: false);
                             worker = watch.Elapsed.TotalMilliseconds;
                             stop = (string)typeof(GomokuAI).GetProperty("TimedStopReason", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ai);
                         });
@@ -489,7 +489,7 @@ namespace EliteGomoku.Tests
                         Func<GomokuBoard, CancellationToken, Task<TimedSearchResult>> work = (snapshot, token) =>
                         {
                             var ai = new GomokuAI();
-                            TimedSearchResult value = ai.FindTimedMove(snapshot, token);
+                            TimedSearchResult value = ai.FindTimedMove(snapshot, token, useVcf: false);
                             stop = (string)typeof(GomokuAI).GetProperty("TimedStopReason", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ai);
                             return Task.FromResult(value);
                         };
@@ -515,6 +515,45 @@ namespace EliteGomoku.Tests
                         " side=" + input.SideToMove + " cells=" + position);
                 }
             }
+        }
+
+
+        // 실제 엔진이 증명한 백 VCF 한 수의 씬 적용과 종료 확인
+        [UnityTest]
+        public IEnumerator VcfResultAppliesOneWhiteStoneInScene()
+        {
+            GomokuGame game = Object.FindFirstObjectByType<GomokuGame>();
+            ModeToggle(game).isOn = true;
+            game.enabled = false;
+            // 흑 0,0 / 백 3,7~6,7 / 백 차례의 한 수 승리 합성 국면
+            var cells = new byte[225];
+            cells[0] = (byte)Stone.Black;
+
+            for (int x = 3; x <= 6; x++)
+            {
+                cells[7 * 15 + x] = (byte)Stone.White;
+            }
+
+            var input = (GomokuBoard)typeof(GomokuBoard).GetMethod("FromPosition", BindingFlags.Static | BindingFlags.NonPublic)
+                .Invoke(null, new object[] { cells, Stone.White });
+            SetField(game, "board", input);
+            TimedSearchResult observed = default;
+            bool measured = false;
+            SetField(game, "aiMeasured", (Action<TimedSearchResult, double, double>)((value, work, applied) =>
+            {
+                observed = value;
+                measured = true;
+            }));
+            game.enabled = true;
+            yield return WaitFor(() => measured);
+            Assert.That(observed.Source, Is.EqualTo(TimedMoveSource.VcfWin));
+            Assert.That(observed.CompletedDepth, Is.Zero);
+            Assert.That(game.Snapshot.MoveCount, Is.EqualTo(input.MoveCount + 1));
+            Assert.That(game.Snapshot[observed.Move], Is.EqualTo(Stone.White));
+            Assert.That(game.Snapshot.Outcome, Is.EqualTo(GameOutcome.WhiteWin));
+            Assert.That(game.Snapshot.SideToMove, Is.EqualTo(Stone.Black));
+            game.TryPlayerMove(1);
+            Assert.That(game.Snapshot.MoveCount, Is.EqualTo(input.MoveCount + 1));
         }
 
 

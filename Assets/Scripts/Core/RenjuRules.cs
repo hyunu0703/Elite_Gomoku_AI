@@ -15,6 +15,7 @@ namespace EliteGomoku
         private readonly int milliseconds;
         private readonly long maxChecks;
         private readonly CancellationToken token;
+        private long sectionDeadline = long.MaxValue;
         public long Checks { get; private set; }
         public long ElapsedMilliseconds => clock.ElapsedMilliseconds;
 
@@ -28,13 +29,23 @@ namespace EliteGomoku
         }
 
 
+        // 같은 시계의 구간 한도 설정 및 이전 한도 반환
+        internal long SetSectionDeadline(long deadline)
+        {
+            // 호출 경계의 finally에서 복원할 이전 값 보관
+            long previous = sectionDeadline;
+            sectionDeadline = deadline;
+            return previous;
+        }
+
+
         // 고비용 루프와 재귀 진입의 협력적 중단
         internal void Check()
         {
             // 미완료를 확정 합법 또는 금수와 분리
             Checks++;
 
-            if (token.IsCancellationRequested || clock.ElapsedMilliseconds >= milliseconds || Checks > maxChecks)
+            if (token.IsCancellationRequested || clock.ElapsedMilliseconds >= milliseconds || clock.ElapsedMilliseconds >= sectionDeadline || Checks > maxChecks)
             {
                 throw new RuleInterruptedException();
             }

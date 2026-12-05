@@ -6,6 +6,7 @@ namespace EliteGomoku
     public enum CandidatePolicy { Selective, FullReference }
     public enum SearchAlgorithm { Negamax, AlphaBeta }
     public enum MoveOrdering { None, Tactical }
+    public enum TimedMoveSource { None, Fallback, Iterative, VcfWin, VcfDefense }
     public enum SearchStatus { Completed, NoLegalMove, Terminal, Unresolved, Cancelled, Error }
 
     /// <summary>
@@ -53,12 +54,13 @@ namespace EliteGomoku
         public Stone SourceColor { get; }
         public MoveVerdict Verdict { get; }
         public GomokuBoard NextBoard { get; }
+        public TimedMoveSource Source { get; }
         public string Error { get; }
 
         // 미확정 결과의 착수 제거와 확정 조합 보관
         internal TimedSearchResult(SearchStatus status, GomokuBoard source, long nodes, int move = -1,
             int score = 0, int depth = 0, MoveVerdict verdict = MoveVerdict.Invalid,
-            GomokuBoard nextBoard = null, string error = null)
+            GomokuBoard nextBoard = null, string error = null, TimedMoveSource sourceKind = TimedMoveSource.None)
         {
             // 착수 없는 상태의 일관된 센티널 유지
             Status = status;
@@ -70,6 +72,7 @@ namespace EliteGomoku
             CompletedDepth = status == SearchStatus.Completed ? depth : 0;
             Verdict = status == SearchStatus.Completed ? verdict : MoveVerdict.Invalid;
             NextBoard = status == SearchStatus.Completed ? nextBoard : null;
+            Source = status == SearchStatus.Completed ? sourceKind : TimedMoveSource.None;
             Error = error;
         }
     }
@@ -88,11 +91,14 @@ namespace EliteGomoku
         // 결정적 중단 순서 검증용 호출별 비직렬화 연결점
         internal Action<string, int, RuleBudget> TimedCheckpoint;
         internal string TimedStopReason { get; private set; }
+        internal long VcfMilliseconds { get; private set; }
+        internal long VcfNodes { get; private set; }
+        internal string VcfStopReason { get; private set; }
 
         // 단일 절대 예산으로 기본수와 마지막 완료 반복의 착수 후 보드 반환
         public TimedSearchResult FindTimedMove(GomokuBoard snapshot, CancellationToken token = default,
             int targetMilliseconds = 1800, int maxMilliseconds = 2000, int maxDepth = 16,
-            long maxNodes = long.MaxValue, long maxChecks = long.MaxValue)
+            long maxNodes = long.MaxValue, long maxChecks = long.MaxValue, bool useVcf = true)
         {
             // 잘못된 인자는 작업 시작 전에 거부
             if (snapshot == null || targetMilliseconds < 0 || targetMilliseconds > maxMilliseconds ||
@@ -103,6 +109,9 @@ namespace EliteGomoku
 
             var budget = new RuleBudget(maxMilliseconds, token, maxChecks);
             TimedStopReason = "DepthLimit";
+            VcfMilliseconds = 0;
+            VcfNodes = 0;
+            VcfStopReason = "Skipped";
             long nodes = 0;
             int move = -1;
             int score = 0;
@@ -111,6 +120,7 @@ namespace EliteGomoku
             GomokuBoard next = null;
             SearchStatus status = SearchStatus.Unresolved;
             string error = null;
+            TimedMoveSource sourceKind = TimedMoveSource.Fallback;
 
             try
             {
@@ -185,8 +195,94 @@ namespace EliteGomoku
 
                 TimedCheckpoint?.Invoke("Fallback", 0, budget);
 
+                // 기본수 이후 동일 예산의 한 구간에서 공격과 실제 방어 및 결과 준비
+                if (useVcf && budget.ElapsedMilliseconds < targetMilliseconds && nodes < maxNodes)
+                {
+                    long entered = budget.ElapsedMilliseconds;
+                    long deadline = Math.Min(maxMilliseconds, entered + maxMilliseconds / 4);
+
+                    if (deadline > entered)
+                    {
+                        long previous = budget.SetSectionDeadline(deadline);
+                        long startedNodes = nodes;
+
+                        try
+                        {
+                            TimedCheckpoint?.Invoke("VcfStart", 0, budget);
+                            ThreatResult attack = ThreatSearch.FindWin(board, board.SideToMove, ThreatSearch.MaxPly,
+                                budget, token, ref nodes, maxNodes);
+                            int candidate = attack.Move;
+                            TimedMoveSource candidateSource = TimedMoveSource.VcfWin;
+                            VcfStopReason = attack.Status.ToString();
+
+                            if (attack.Status == ThreatStatus.NotProven && board.MoveCount > 0)
+                            {
+                                Check(budget, token);
+                                Stone opponent = board.SideToMove == Stone.Black ? Stone.White : Stone.Black;
+                                var hypothetical = GomokuBoard.FromPosition(board.CopyCells(), opponent);
+                                Check(budget, token);
+                                ThreatResult threat = ThreatSearch.FindWin(hypothetical, opponent, ThreatSearch.MaxPly,
+                                    budget, token, ref nodes, maxNodes);
+                                VcfStopReason = "Opponent" + threat.Status;
+
+                                if (threat.Status == ThreatStatus.ProvenWin)
+                                {
+                                    TimedCheckpoint?.Invoke("VcfDefense", 0, budget);
+                                    candidate = ThreatSearch.FindDefense(board, opponent, budget, token, ref nodes, maxNodes);
+                                    candidateSource = TimedMoveSource.VcfDefense;
+                                    VcfStopReason = candidate < 0 ? "NoDefenseConfirmed" : "DefenseConfirmed";
+                                }
+                            }
+
+                            if (candidate >= 0)
+                            {
+                                // 증명 첫 수도 같은 구간 예산에서 착수 후 스냅샷까지 준비
+                                var prepared = snapshot.Clone();
+                                Check(budget, token);
+                                MoveVerdict candidateVerdict = prepared.TryPlay(candidate, budget);
+                                RequireComplete(candidateVerdict);
+
+                                if (candidateVerdict != MoveVerdict.Legal && candidateVerdict != MoveVerdict.Win)
+                                {
+                                    throw new InvalidOperationException("VCF returned an invalid move");
+                                }
+
+                                TimedCheckpoint?.Invoke("VcfPrepared", 0, budget);
+                                Check(budget, token);
+                                move = candidate;
+                                verdict = candidateVerdict;
+                                next = prepared;
+                                sourceKind = candidateSource;
+                                VcfStopReason = candidateSource.ToString();
+                                TimedStopReason = VcfStopReason;
+                            }
+                        }
+                        catch (RuleInterruptedException)
+                        {
+                            // 하위 마감 종료만으로 기존 확정 기본수를 폐기하지 않는 복귀
+                            VcfStopReason = "Aborted";
+                        }
+                        finally
+                        {
+                            budget.SetSectionDeadline(previous);
+                            VcfMilliseconds = budget.ElapsedMilliseconds - entered;
+                            VcfNodes = nodes - startedNodes;
+
+                            if (VcfStopReason.EndsWith("Aborted", StringComparison.Ordinal))
+                            {
+                                VcfStopReason += token.IsCancellationRequested ? ":Cancelled"
+                                    : budget.Checks > maxChecks ? ":CheckLimit"
+                                    : nodes >= maxNodes ? ":NodeLimit"
+                                    : budget.ElapsedMilliseconds >= maxMilliseconds ? ":MaximumTime"
+                                    : budget.ElapsedMilliseconds >= deadline ? ":SectionTime" : ":Interrupted";
+                            }
+                        }
+                    }
+                }
+
                 // 버퍼와 예산 및 노드 수를 모든 깊이에서 공유
-                for (int depth = 1; depth <= limit; depth++)
+                for (int depth = 1; depth <= limit && sourceKind != TimedMoveSource.VcfWin &&
+                    sourceKind != TimedMoveSource.VcfDefense; depth++)
                 {
                     Check(budget, token);
 
@@ -223,6 +319,7 @@ namespace EliteGomoku
                     move = candidate;
                     score = value;
                     completedDepth = depth;
+                    sourceKind = TimedMoveSource.Iterative;
                     verdict = candidateVerdict;
                     next = prepared;
                     TimedCheckpoint?.Invoke("Completed", depth, budget);
@@ -254,7 +351,7 @@ namespace EliteGomoku
                 status = SearchStatus.Cancelled;
             }
 
-            return new TimedSearchResult(status, snapshot, nodes, move, score, completedDepth, verdict, next, error);
+            return new TimedSearchResult(status, snapshot, nodes, move, score, completedDepth, verdict, next, error, sourceKind);
         }
 
 
