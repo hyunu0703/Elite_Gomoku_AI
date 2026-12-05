@@ -3,12 +3,12 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
-namespace EliteGomoku.Coursework
+namespace EliteGomoku.Play
 {
     /// <summary>
     /// 씬에 배치된 UI의 상태 갱신과 사용자 입력 전달
     /// </summary>
-    public sealed class CourseGomokuView : MonoBehaviour
+    public sealed class GomokuView : MonoBehaviour
     {
         // Hierarchy에 저장된 대국판과 돌의 표시 참조
         [SerializeField] private CanvasGroup boardInput;
@@ -55,27 +55,27 @@ namespace EliteGomoku.Coursework
             if (boardInput == null || lastMoveMarker == null || status == null || turn == null ||
                 moves == null || lastMove == null || retry == null || restart == null || playAgainstAiToggle == null ||
                 chooseBlack == null || chooseWhite == null ||
-                intersections == null || intersections.Length != CourseGomokuBoard.CellCount ||
-                stones == null || stones.Length != CourseGomokuBoard.CellCount ||
-                highlights == null || highlights.Length != CourseGomokuBoard.CellCount)
+                intersections == null || intersections.Length != GomokuBoard.CellCount ||
+                stones == null || stones.Length != GomokuBoard.CellCount ||
+                highlights == null || highlights.Length != GomokuBoard.CellCount)
             {
-                Debug.LogError("CourseGomokuView scene references are missing or incomplete", this);
+                Debug.LogError("GomokuView scene references are missing or incomplete", this);
                 return false;
             }
 
-            for (int index = 0; index < CourseGomokuBoard.CellCount; index++)
+            for (int index = 0; index < GomokuBoard.CellCount; index++)
             {
                 if (intersections[index] == null || stones[index] == null || highlights[index] == null)
                 {
-                    Debug.LogError("CourseGomokuView intersection reference is missing: " + index, this);
+                    Debug.LogError("GomokuView intersection reference is missing: " + index, this);
                     return false;
                 }
             }
 
             // 오브젝트 생성 없이 미리 배치된 버튼만 연결
-            moveActions = new UnityAction[CourseGomokuBoard.CellCount];
+            moveActions = new UnityAction[GomokuBoard.CellCount];
 
-            for (int index = 0; index < CourseGomokuBoard.CellCount; index++)
+            for (int index = 0; index < GomokuBoard.CellCount; index++)
             {
                 int moveIndex = index;
                 moveActions[index] = () => MoveRequested?.Invoke(moveIndex);
@@ -93,7 +93,7 @@ namespace EliteGomoku.Coursework
 
 
         // 실제 게임 상태를 배치된 UI 컴포넌트에 반영
-        public void Render(CourseGomokuBoard board, string message, bool isPending, bool canRetry)
+        public void Render(GomokuBoard board, string message, bool isPending, bool canRetry)
         {
             // 씬 연결 완료 이전의 표시 요청 제외
             if (!isInitialized)
@@ -109,7 +109,7 @@ namespace EliteGomoku.Coursework
             boardInput.interactable = !isPending && board.Outcome == GameOutcome.Ongoing;
 
             // 돌 배치는 씬의 고정 위치를 사용하고 색상과 활성 상태만 변경
-            for (int index = 0; index < CourseGomokuBoard.CellCount; index++)
+            for (int index = 0; index < GomokuBoard.CellCount; index++)
             {
                 Stone color = board[index];
                 stones[index].gameObject.SetActive(color != Stone.Empty);
@@ -236,7 +236,7 @@ namespace EliteGomoku.Coursework
         private static string Coordinate(int index)
         {
             // A부터 O 및 아래쪽 1부터 15 사용
-            return $"{(char)('A' + index % CourseGomokuBoard.Size)}{index / CourseGomokuBoard.Size + 1}";
+            return $"{(char)('A' + index % GomokuBoard.Size)}{index / GomokuBoard.Size + 1}";
         }
     }
 }

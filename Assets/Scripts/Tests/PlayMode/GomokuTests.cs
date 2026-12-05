@@ -12,22 +12,22 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
-namespace EliteGomoku.Coursework.Tests
+namespace EliteGomoku.Play.Tests
 {
     /// <summary>
     /// 제출용 씬의 실제 입력과 선형 AI 선택 및 렌주 판정 검증
     /// </summary>
-    public sealed class CourseGomokuTests
+    public sealed class GomokuTests
     {
         // Build Settings를 변경하지 않고 제출 씬을 Editor Play Mode에서 검증
         [UnityTest]
-        public IEnumerator CourseScenePlaysBothColorsAndRestarts()
+        public IEnumerator GomokuScenePlaysBothColorsAndRestarts()
         {
-            var scene = EditorSceneManager.LoadSceneInPlayMode("Assets/Scenes/CourseGomoku.unity",
+            var scene = EditorSceneManager.LoadSceneInPlayMode("Assets/Scenes/Gomoku.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
 
-            var game = Object.FindFirstObjectByType<CourseGomokuGame>();
+            var game = Object.FindFirstObjectByType<GomokuGame>();
             Assert.That(game, Is.Not.Null);
             Assert.That(game.gameObject.scene, Is.EqualTo(scene));
             const string Sidebar = "Canvas/Sidebar/";
@@ -39,7 +39,7 @@ namespace EliteGomoku.Coursework.Tests
             Click(game.transform.Find(Sidebar + "ChooseBlack").gameObject);
             Click(game.transform.Find("Canvas/BoardPanel/Board/Intersections/Row08/H8").gameObject);
             yield return WaitForMove(game, 2);
-            Assert.That(game.Snapshot[CourseGomokuBoard.Center + 1], Is.EqualTo(Stone.White));
+            Assert.That(game.Snapshot[GomokuBoard.Center + 1], Is.EqualTo(Stone.White));
             Assert.That(game.Snapshot.SideToMove, Is.EqualTo(Stone.Black));
 
             // 새 대국에서는 다시 색을 고르고 백 선택 시 흑 AI 선공
@@ -47,11 +47,11 @@ namespace EliteGomoku.Coursework.Tests
             yield return null;
             Click(game.transform.Find(Sidebar + "ChooseWhite").gameObject);
             yield return WaitForMove(game, 1);
-            Assert.That(game.Snapshot[CourseGomokuBoard.Center], Is.EqualTo(Stone.Black));
+            Assert.That(game.Snapshot[GomokuBoard.Center], Is.EqualTo(Stone.Black));
             Assert.That(game.Snapshot.SideToMove, Is.EqualTo(Stone.White));
             Click(game.transform.Find("Canvas/BoardPanel/Board/Intersections/Row08/I8").gameObject);
             yield return WaitForMove(game, 3);
-            Assert.That(game.Snapshot[CourseGomokuBoard.Center + 2], Is.EqualTo(Stone.Black));
+            Assert.That(game.Snapshot[GomokuBoard.Center + 2], Is.EqualTo(Stone.Black));
         }
 
 
@@ -59,8 +59,8 @@ namespace EliteGomoku.Coursework.Tests
         [Test]
         public void ImmediateWinIsSelectedWithoutChangingTheBoard()
         {
-            var board = new CourseGomokuBoard();
-            int[] black = { CourseGomokuBoard.Center, 0, 2, 4, 6 };
+            var board = new GomokuBoard();
+            int[] black = { GomokuBoard.Center, 0, 2, 4, 6 };
 
             for (int i = 0; i < black.Length; i++)
             {
@@ -68,11 +68,11 @@ namespace EliteGomoku.Coursework.Tests
 
                 if (i < 4)
                 {
-                    Play(board, 6 * CourseGomokuBoard.Size + 3 + i);
+                    Play(board, 6 * GomokuBoard.Size + 3 + i);
                 }
             }
 
-            int selected = CourseGomokuAI.ChooseMove(board, new RuleBudget());
+            int selected = GomokuAI.ChooseMove(board, new RuleBudget());
             Assert.That(board.MoveCount, Is.EqualTo(9));
             Assert.That(board[selected], Is.EqualTo(Stone.Empty));
             Assert.That(board.TryPlay(selected, new RuleBudget()), Is.EqualTo(MoveVerdict.Win));
@@ -84,16 +84,16 @@ namespace EliteGomoku.Coursework.Tests
         [Test]
         public void SingleWinningPointIsBlocked()
         {
-            var board = new CourseGomokuBoard();
-            int[] black = { CourseGomokuBoard.Center, 6 * CourseGomokuBoard.Size + 2, 0, 2 };
+            var board = new GomokuBoard();
+            int[] black = { GomokuBoard.Center, 6 * GomokuBoard.Size + 2, 0, 2 };
 
             for (int i = 0; i < black.Length; i++)
             {
                 Play(board, black[i]);
-                Play(board, 6 * CourseGomokuBoard.Size + 3 + i);
+                Play(board, 6 * GomokuBoard.Size + 3 + i);
             }
 
-            Assert.That(CourseGomokuAI.ChooseMove(board, new RuleBudget()), Is.EqualTo(6 * CourseGomokuBoard.Size + 7));
+            Assert.That(GomokuAI.ChooseMove(board, new RuleBudget()), Is.EqualTo(6 * GomokuBoard.Size + 7));
             Assert.That(board.MoveCount, Is.EqualTo(8));
         }
 
@@ -102,11 +102,11 @@ namespace EliteGomoku.Coursework.Tests
         [Test]
         public void CenterAndBlackDoubleFourRemainIllegalWhereRequired()
         {
-            var board = new CourseGomokuBoard();
-            int h8 = CourseGomokuBoard.Center;
+            var board = new GomokuBoard();
+            int h8 = GomokuBoard.Center;
             Assert.That(board.TryPlay(h8 + 1, new RuleBudget()), Is.EqualTo(MoveVerdict.Invalid));
-            int n = CourseGomokuBoard.Size;
-            var cells = (byte[])typeof(CourseGomokuBoard).GetField("cells", BindingFlags.Instance | BindingFlags.NonPublic)
+            int n = GomokuBoard.Size;
+            var cells = (byte[])typeof(GomokuBoard).GetField("cells", BindingFlags.Instance | BindingFlags.NonPublic)
                 .GetValue(board);
 
             // 중앙 착수로 두 방향의 삼 또는 사가 생기는 규칙 국면
@@ -115,16 +115,16 @@ namespace EliteGomoku.Coursework.Tests
                 cells[index] = (byte)Stone.Black;
             }
 
-            Assert.That(CourseRenjuRules.ClassifyMove(board, h8, Stone.Black), Is.EqualTo(MoveVerdict.ForbiddenDoubleThree));
+            Assert.That(RenjuRules.ClassifyMove(board, h8, Stone.Black), Is.EqualTo(MoveVerdict.ForbiddenDoubleThree));
             cells[h8 - 2] = (byte)Stone.Black;
             cells[h8 - 2 * n] = (byte)Stone.Black;
-            Assert.That(CourseRenjuRules.ClassifyMove(board, h8, Stone.Black), Is.EqualTo(MoveVerdict.ForbiddenDoubleFour));
+            Assert.That(RenjuRules.ClassifyMove(board, h8, Stone.Black), Is.EqualTo(MoveVerdict.ForbiddenDoubleFour));
             Assert.That(board[h8], Is.EqualTo(Stone.Empty));
         }
 
 
         // 검증 수순이 정해진 차례로 계속 진행되는지 확인
-        private static void Play(CourseGomokuBoard board, int index)
+        private static void Play(GomokuBoard board, int index)
         {
             Assert.That(board.TryPlay(index, new RuleBudget()), Is.EqualTo(MoveVerdict.Legal), "setup move " + index);
         }
@@ -148,7 +148,7 @@ namespace EliteGomoku.Coursework.Tests
 
 
         // 비동기 착수를 기다리는 테스트의 제한 시간
-        private static IEnumerator WaitForMove(CourseGomokuGame game, int count)
+        private static IEnumerator WaitForMove(GomokuGame game, int count)
         {
             float until = Time.realtimeSinceStartup + 5f;
 

@@ -2176,7 +2176,7 @@ GameObject:
   - component: {fileID: 41414282}
   - component: {fileID: 41414281}
   m_Layer: 0
-  m_Name: CourseGomoku
+  m_Name: Gomoku
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2193,7 +2193,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: eb17b344f1557464b8932c37968b5f33, type: 3}
   m_Name:
-  m_EditorClassIdentifier: EliteGomoku.Coursework::EliteGomoku.Coursework.CourseGomokuGame
+  m_EditorClassIdentifier: EliteGomoku.Play::EliteGomoku.Play.GomokuGame
   ruleMilliseconds: 2000
 --- !u!114 &41414282
 MonoBehaviour:
@@ -2206,7 +2206,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 39195f265e1dc1c4ab258c8160af54ed, type: 3}
   m_Name:
-  m_EditorClassIdentifier: EliteGomoku.Coursework::EliteGomoku.Coursework.CourseGomokuView
+  m_EditorClassIdentifier: EliteGomoku.Play::EliteGomoku.Play.GomokuView
   boardInput: {fileID: 1884655583}
   intersections:
   - {fileID: 1457802806}
@@ -7463,7 +7463,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: COURSE / GOMOKU
+  m_Text: GOMOKU
 --- !u!222 &166116189
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -74305,7 +74305,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: "RENJU \xB7 COURSE AI"
+  m_Text: "RENJU \xB7 AI"
 --- !u!222 &2101654560
 CanvasRenderer:
   m_ObjectHideFlags: 0

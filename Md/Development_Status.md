@@ -728,7 +728,7 @@ git status --short
 
 ## 수업 과제용 오목 대국 (2026-12-05)
 
-- 씬: Assets/Scenes/CourseGomoku.unity. 코드는 Assets/CourseGomoku/Scripts의 별도 어셈블리에 있다. 씬은 수업용 UI와 대국 코드에만 연결되고 기존 AI 어셈블리를 참조하지 않는다.
+- 씬: Assets/Scenes/Gomoku.unity. 코드는 Assets/Gomoku/Scripts의 별도 어셈블리에 있다. 씬은 수업용 UI와 대국 코드에만 연결되고 기존 AI 어셈블리를 참조하지 않는다.
 - 수업용 AI는 225칸 배열을 선형 순회하여 합법수 여부를 검사한다. 내 즉시 승리를 우선하고 상대가 바로 이기는 점을 차단한다. 나머지는 가로·세로·대각선의 연속돌과 열린 끝을 가중합해 가장 높은 점수를 선택한다. 근거는 수업 저장소의 [턴제 적 AI 점수 비교](https://github.com/blocks2094/GameAlgorithm_2026_2_2B/blob/59daab4aaf0939f09ca28f1189d877f7bc970b43/Assets/TurnGame_ToDo/Scripts/EnemyDecisionAI.cs#L15-L48)와 [대상 선형 비교](https://github.com/blocks2094/GameAlgorithm_2026_2_2B/blob/59daab4aaf0939f09ca28f1189d877f7bc970b43/Assets/ToDo_07/Scripts/TargetSelector.cs)다.
 - 렌주 금수와 승패는 별도로 유지한다. 정확한 삼삼에 필요한 재귀 판정은 게임 규칙에만 사용하며 AI는 상대의 연속 수를 재귀 탐색하지 않는다. Negamax, Alpha-Beta, VCF/VCT, 반복 심화, 탐색용 해시 및 LUT는 제출 씬의 코드에 없다. 초반 인접 응수와 흑/백 선택은 유지하고 강제승 추정 기권은 사용하지 않는다.
 - Unity 6000.3.23f1 Play Mode 관련 4건 통과: 제출 씬 실제 포인터 입력과 흑·백 교대·새 대국, 즉시 승리, 유일 방어, 중앙 선공 및 삼삼·사사 판정. 검증한 파일과 원본에 반영한 파일의 해시 일치를 확인했다.

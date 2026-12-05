@@ -1,0 +1,1 @@
+{"name":"EliteGomoku.Play.PlayModeTests","rootNamespace":"EliteGomoku.Play.Tests","references":["EliteGomoku.Play","UnityEngine.UI"],"optionalUnityReferences":["TestAssemblies"],"autoReferenced":false}

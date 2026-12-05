@@ -3,27 +3,27 @@ using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 
-namespace EliteGomoku.Coursework
+namespace EliteGomoku.Play
 {
     /// <summary>
     /// 수업용 대국의 턴과 독립 착수 작업 및 화면 수명 관리
     /// </summary>
-    [RequireComponent(typeof(CourseGomokuView))]
-    public sealed class CourseGomokuGame : MonoBehaviour
+    [RequireComponent(typeof(GomokuView))]
+    public sealed class GomokuGame : MonoBehaviour
     {
         // 사람과 AI 착수에 사용하는 협력적 작업 한도
         private const int MoveMilliseconds = 2000;
         private const int AiMove = -1;
 
         // 현재 대국과 작업의 단일 소유권
-        private CourseGomokuBoard board;
-        private CourseGomokuView view;
+        private GomokuBoard board;
+        private GomokuView view;
         private Stone playerColor = Stone.Black;
         private bool useAi = true;
         private int? retryIndex;
         private CancellationTokenSource pending;
         private bool IsAiTurn => useAi && board.Outcome == GameOutcome.Ongoing && board.SideToMove != playerColor;
-        public CourseGomokuBoard Snapshot => board.Clone();
+        public GomokuBoard Snapshot => board.Clone();
         public bool IsPending => pending != null;
 
 
@@ -31,7 +31,7 @@ namespace EliteGomoku.Coursework
         private void Awake()
         {
             // 씬 직렬화 참조 및 UI 콜백 선검증
-            view = GetComponent<CourseGomokuView>();
+            view = GetComponent<GomokuView>();
 
             if (!view.Initialize())
             {
@@ -87,7 +87,7 @@ namespace EliteGomoku.Coursework
         {
             // 기존 작업과 재시도 요청 폐기
             CancelWork();
-            board = new CourseGomokuBoard();
+            board = new GomokuBoard();
             retryIndex = null;
             playerColor = Stone.Black;
             Render(CurrentStatus());
@@ -220,14 +220,14 @@ namespace EliteGomoku.Coursework
 
 
         // 작업 복사본에서 수업 AI 선택과 착수 판정 실행
-        private static MoveVerdict ProcessMove(CourseGomokuBoard snapshot, int index, CancellationToken token)
+        private static MoveVerdict ProcessMove(GomokuBoard snapshot, int index, CancellationToken token)
         {
             // AI 후보와 실제 착수에 동일한 시간 한도 사용
             var budget = new RuleBudget(MoveMilliseconds, token);
 
             try
             {
-                int move = index == AiMove ? CourseGomokuAI.ChooseMove(snapshot, budget) : index;
+                int move = index == AiMove ? GomokuAI.ChooseMove(snapshot, budget) : index;
                 return snapshot.TryPlay(move, budget);
             }
             catch (RuleInterruptedException)

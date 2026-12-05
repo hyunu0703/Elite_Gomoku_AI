@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 
-namespace EliteGomoku.Coursework
+namespace EliteGomoku.Play
 {
     /// <summary>
     /// 착수 규칙과 후보 확인에 공유하는 시간 및 취소 한도
@@ -43,7 +43,7 @@ namespace EliteGomoku.Coursework
     /// <summary>
     /// 독립 가상 보드에서 승리와 사사 및 재귀 삼삼 판정
     /// </summary>
-    public sealed class CourseRenjuRules
+    public sealed class RenjuRules
     {
         // 네 방향과 판정 작업의 독립 자료
         private static readonly int[] DirectionX = { 1, 0, 1, 1 };
@@ -52,7 +52,7 @@ namespace EliteGomoku.Coursework
         private readonly RuleBudget budget;
 
         // 외부 보드와 분리한 가상 작업 공간 구성
-        private CourseRenjuRules(CourseGomokuBoard board, RuleBudget budget)
+        private RenjuRules(GomokuBoard board, RuleBudget budget)
         {
             // 실제 턴과 원본 상태의 변경 방지
             cells = board.CopyCells();
@@ -61,16 +61,16 @@ namespace EliteGomoku.Coursework
 
 
         // 색상별 착수의 정확한 규칙 결과 반환
-        public static MoveVerdict ClassifyMove(CourseGomokuBoard board, int index, Stone color, RuleBudget budget = null)
+        public static MoveVerdict ClassifyMove(GomokuBoard board, int index, Stone color, RuleBudget budget = null)
         {
             // 규칙 쿼리는 실제 게임의 오프닝과 차례 제약을 제외
-            if (board == null || index < 0 || index >= CourseGomokuBoard.CellCount ||
+            if (board == null || index < 0 || index >= GomokuBoard.CellCount ||
                 board[index] != Stone.Empty || (color != Stone.Black && color != Stone.White))
             {
                 return MoveVerdict.Invalid;
             }
 
-            var rules = new CourseRenjuRules(board, budget ?? new RuleBudget());
+            var rules = new RenjuRules(board, budget ?? new RuleBudget());
 
             try
             {
@@ -298,7 +298,7 @@ namespace EliteGomoku.Coursework
 
             for (int sign = -1; sign <= 1; sign += 2)
             {
-                for (int step = 1; step < CourseGomokuBoard.Size; step++)
+                for (int step = 1; step < GomokuBoard.Size; step++)
                 {
                     int point = Offset(index, direction, sign * step);
 
@@ -319,9 +319,9 @@ namespace EliteGomoku.Coursework
         private static int Offset(int index, int direction, int distance)
         {
             // 일차원 인덱스를 좌표로 분리한 뒤 경계 검사
-            int x = index % CourseGomokuBoard.Size + DirectionX[direction] * distance;
-            int y = index / CourseGomokuBoard.Size + DirectionY[direction] * distance;
-            return x < 0 || y < 0 || x >= CourseGomokuBoard.Size || y >= CourseGomokuBoard.Size ? -1 : y * CourseGomokuBoard.Size + x;
+            int x = index % GomokuBoard.Size + DirectionX[direction] * distance;
+            int y = index / GomokuBoard.Size + DirectionY[direction] * distance;
+            return x < 0 || y < 0 || x >= GomokuBoard.Size || y >= GomokuBoard.Size ? -1 : y * GomokuBoard.Size + x;
         }
     }
 }

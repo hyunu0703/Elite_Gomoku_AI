@@ -1,6 +1,6 @@
 using System;
 
-namespace EliteGomoku.Coursework
+namespace EliteGomoku.Play
 {
     public enum Stone : byte { Empty, Black, White }
     public enum GameOutcome { Ongoing, BlackWin, WhiteWin, Draw }
@@ -9,7 +9,7 @@ namespace EliteGomoku.Coursework
     /// <summary>
     /// 배열로 관리하는 수업용 보드와 실제 대국 착수 상태
     /// </summary>
-    public sealed class CourseGomokuBoard
+    public sealed class GomokuBoard
     {
         // 고정 크기와 실제 착수 정보
         public const int Size = 15;
@@ -24,10 +24,10 @@ namespace EliteGomoku.Coursework
 
 
         // 실제 대국과 작업 스레드의 상태 분리
-        public CourseGomokuBoard Clone()
+        public GomokuBoard Clone()
         {
             // 턴과 착수 이력이 포함된 독립 배열 반환
-            var copy = new CourseGomokuBoard
+            var copy = new GomokuBoard
             {
                 MoveCount = MoveCount,
                 LastMove = LastMove,
@@ -57,7 +57,7 @@ namespace EliteGomoku.Coursework
                 return MoveVerdict.Invalid;
             }
 
-            return CourseRenjuRules.ClassifyMove(this, index, SideToMove, budget);
+            return RenjuRules.ClassifyMove(this, index, SideToMove, budget);
         }
 
 
@@ -126,7 +126,7 @@ namespace EliteGomoku.Coursework
                     continue;
                 }
 
-                MoveVerdict verdict = CourseRenjuRules.ClassifyMove(this, index, Stone.Black, budget);
+                MoveVerdict verdict = RenjuRules.ClassifyMove(this, index, Stone.Black, budget);
 
                 if (verdict == MoveVerdict.Legal || verdict == MoveVerdict.Win || verdict == MoveVerdict.Unknown)
                 {
