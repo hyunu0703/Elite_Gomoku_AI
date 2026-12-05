@@ -24,6 +24,7 @@ namespace EliteGomoku
         [SerializeField] private Text lastMove;
         [SerializeField] private Button retry;
         [SerializeField] private Button restart;
+        [SerializeField] private Toggle playAgainstAiToggle;
 
         // Inspector에서 편집 가능한 돌의 표시 색상
         [SerializeField] private Color blackStone = new Color(0.09f, 0.11f, 0.12f);
@@ -37,6 +38,7 @@ namespace EliteGomoku
         public event Action<int> MoveRequested;
         public event Action RestartRequested;
         public event Action RetryRequested;
+        public event Action<bool> ModeRequested;
 
         // 씬의 직렬화 참조 검증과 입력 콜백 연결
         public bool Initialize()
@@ -48,7 +50,7 @@ namespace EliteGomoku
             }
 
             if (boardInput == null || lastMoveMarker == null || status == null || turn == null ||
-                moves == null || lastMove == null || retry == null || restart == null ||
+                moves == null || lastMove == null || retry == null || restart == null || playAgainstAiToggle == null ||
                 intersections == null || intersections.Length != GomokuBoard.CellCount ||
                 stones == null || stones.Length != GomokuBoard.CellCount ||
                 highlights == null || highlights.Length != GomokuBoard.CellCount)
@@ -78,6 +80,7 @@ namespace EliteGomoku
 
             restart.onClick.AddListener(RequestRestart);
             retry.onClick.AddListener(RequestRetry);
+            playAgainstAiToggle.onValueChanged.AddListener(RequestMode);
             isInitialized = true;
             return true;
         }
@@ -144,10 +147,37 @@ namespace EliteGomoku
                 restart.onClick.RemoveListener(RequestRestart);
             }
 
+            if (playAgainstAiToggle != null)
+            {
+                playAgainstAiToggle.onValueChanged.RemoveListener(RequestMode);
+            }
+
             if (retry != null)
             {
                 retry.onClick.RemoveListener(RequestRetry);
             }
+        }
+
+
+        // 게임 소유 모드와 전환 가능 상태 표시
+        public void RenderMode(bool enabledAi, bool canChange)
+        {
+            // 표시 반영으로 전환 이벤트의 재진입 방지
+            if (!isInitialized)
+            {
+                return;
+            }
+
+            playAgainstAiToggle.SetIsOnWithoutNotify(enabledAi);
+            playAgainstAiToggle.interactable = canChange;
+        }
+
+
+        // 토글 입력을 게임 상태 소유자에게 전달
+        private void RequestMode(bool enabledAi)
+        {
+            // 모드 전환 판단은 게임 객체에 위임
+            ModeRequested?.Invoke(enabledAi);
         }
 
 

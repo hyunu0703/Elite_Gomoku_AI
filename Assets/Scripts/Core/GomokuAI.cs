@@ -39,6 +39,42 @@ namespace EliteGomoku
     }
 
     /// <summary>
+    /// 작업 스레드에서 확정한 반복 심화 착수와 적용 문맥
+    /// </summary>
+    public readonly struct TimedSearchResult
+    {
+        // 확정된 착수와 출발 국면 및 작업 결과
+        public SearchStatus Status { get; }
+        public int Move { get; }
+        public int Score { get; }
+        public int CompletedDepth { get; }
+        public long Nodes { get; }
+        public long SourceVersion { get; }
+        public Stone SourceColor { get; }
+        public MoveVerdict Verdict { get; }
+        public GomokuBoard NextBoard { get; }
+        public string Error { get; }
+
+        // 미확정 결과의 착수 제거와 확정 조합 보관
+        internal TimedSearchResult(SearchStatus status, GomokuBoard source, long nodes, int move = -1,
+            int score = 0, int depth = 0, MoveVerdict verdict = MoveVerdict.Invalid,
+            GomokuBoard nextBoard = null, string error = null)
+        {
+            // 착수 없는 상태의 일관된 센티널 유지
+            Status = status;
+            SourceVersion = source.Version;
+            SourceColor = source.SideToMove;
+            Nodes = nodes;
+            Move = status == SearchStatus.Completed ? move : -1;
+            Score = status == SearchStatus.Completed && depth > 0 ? score : 0;
+            CompletedDepth = status == SearchStatus.Completed ? depth : 0;
+            Verdict = status == SearchStatus.Completed ? verdict : MoveVerdict.Invalid;
+            NextBoard = status == SearchStatus.Completed ? nextBoard : null;
+            Error = error;
+        }
+    }
+
+    /// <summary>
     /// 증분 기하학 캐시를 활용한 후보 생성과 고정 깊이 Negamax 및 Alpha-Beta
     /// </summary>
     public sealed class GomokuAI
@@ -48,6 +84,195 @@ namespace EliteGomoku
         public const int InnerLimit = 16;
         public const int MaxDepth = 64;
         private const int TacticalThreshold = 1500;
+
+        // 결정적 중단 순서 검증용 호출별 비직렬화 연결점
+        internal Action<string, int, RuleBudget> TimedCheckpoint;
+        internal string TimedStopReason { get; private set; }
+
+        // 단일 절대 예산으로 기본수와 마지막 완료 반복의 착수 후 보드 반환
+        public TimedSearchResult FindTimedMove(GomokuBoard snapshot, CancellationToken token = default,
+            int targetMilliseconds = 1800, int maxMilliseconds = 2000, int maxDepth = 16,
+            long maxNodes = long.MaxValue, long maxChecks = long.MaxValue)
+        {
+            // 잘못된 인자는 작업 시작 전에 거부
+            if (snapshot == null || targetMilliseconds < 0 || targetMilliseconds > maxMilliseconds ||
+                maxMilliseconds > 2000 || maxDepth < 1 || maxDepth > MaxDepth || maxNodes < 1 || maxChecks < 1)
+            {
+                throw new ArgumentException("A board and valid timed search limits are required");
+            }
+
+            var budget = new RuleBudget(maxMilliseconds, token, maxChecks);
+            TimedStopReason = "DepthLimit";
+            long nodes = 0;
+            int move = -1;
+            int score = 0;
+            int completedDepth = 0;
+            MoveVerdict verdict = MoveVerdict.Invalid;
+            GomokuBoard next = null;
+            SearchStatus status = SearchStatus.Unresolved;
+            string error = null;
+
+            try
+            {
+                // 취소 우선 및 원래 보드의 종료 상태 보존
+                if (token.IsCancellationRequested)
+                {
+                    throw new RuleInterruptedException();
+                }
+
+                if (snapshot.Outcome != GameOutcome.Ongoing || snapshot.MoveCount == GomokuBoard.CellCount)
+                {
+                    return new TimedSearchResult(token.IsCancellationRequested ? SearchStatus.Cancelled : SearchStatus.Terminal, snapshot, nodes);
+                }
+
+                Check(budget, token);
+                var board = snapshot.Clone();
+                int limit = Math.Min(maxDepth, GomokuBoard.CellCount - board.MoveCount);
+                var buffers = new int[limit + 1][];
+                var scores = new int[limit + 1][];
+
+                for (int ply = 0; ply <= limit; ply++)
+                {
+                    Check(budget, token);
+                    buffers[ply] = new int[GomokuBoard.CellCount];
+                    scores[ply] = new int[GomokuBoard.CellCount];
+                }
+
+                // 빈 보드의 중앙 또는 인덱스 순서로 완전히 검증된 기본수 확보
+                int first = board.MoveCount == 0 ? GomokuBoard.Center : 0;
+                int end = board.MoveCount == 0 ? first + 1 : GomokuBoard.CellCount;
+
+                for (int index = first; index < end; index++)
+                {
+                    Check(budget, token);
+
+                    if (board[index] != Stone.Empty)
+                    {
+                        continue;
+                    }
+
+                    MoveVerdict candidate = board.TryPlay(index, budget);
+                    RequireComplete(candidate);
+
+                    if (candidate != MoveVerdict.Legal && candidate != MoveVerdict.Win)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        GomokuBoard prepared = board.Clone();
+                        Check(budget, token);
+                        move = index;
+                        verdict = candidate;
+                        next = prepared;
+                    }
+                    finally
+                    {
+                        // 기본수 준비 중 중단도 탐색 보드 복원
+                        board.Undo();
+                    }
+
+                    break;
+                }
+
+                Check(budget, token);
+
+                if (next == null)
+                {
+                    return new TimedSearchResult(token.IsCancellationRequested ? SearchStatus.Cancelled : SearchStatus.NoLegalMove, snapshot, nodes);
+                }
+
+                TimedCheckpoint?.Invoke("Fallback", 0, budget);
+
+                // 버퍼와 예산 및 노드 수를 모든 깊이에서 공유
+                for (int depth = 1; depth <= limit; depth++)
+                {
+                    Check(budget, token);
+
+                    if (budget.ElapsedMilliseconds >= targetMilliseconds || nodes >= maxNodes)
+                    {
+                        TimedStopReason = nodes >= maxNodes ? "NodeLimit" : "TargetTime";
+                        break;
+                    }
+
+                    int value = SearchNodes(board, depth, 0, -PositionEvaluator.Infinity, PositionEvaluator.Infinity,
+                        CandidatePolicy.Selective, SearchAlgorithm.AlphaBeta, MoveOrdering.Tactical,
+                        budget, token, buffers, scores, null, ref nodes, out int candidate, completedDepth > 0 ? move : -1, maxNodes);
+                    TimedCheckpoint?.Invoke("Searched", depth, budget);
+                    Check(budget, token);
+                    GomokuBoard prepared = next;
+                    MoveVerdict candidateVerdict = verdict;
+
+                    if (candidate != move)
+                    {
+                        // 검색 완료만으로 교체하지 않고 동일 예산의 착수 후 보드까지 확정
+                        prepared = snapshot.Clone();
+                        Check(budget, token);
+                        candidateVerdict = prepared.TryPlay(candidate, budget);
+                        RequireComplete(candidateVerdict);
+
+                        if (candidateVerdict != MoveVerdict.Legal && candidateVerdict != MoveVerdict.Win)
+                        {
+                            throw new InvalidOperationException("Completed root returned an invalid move");
+                        }
+                    }
+
+                    TimedCheckpoint?.Invoke("Prepared", depth, budget);
+                    Check(budget, token);
+                    move = candidate;
+                    score = value;
+                    completedDepth = depth;
+                    verdict = candidateVerdict;
+                    next = prepared;
+                    TimedCheckpoint?.Invoke("Completed", depth, budget);
+                }
+
+                Check(budget, token);
+                status = SearchStatus.Completed;
+            }
+            catch (RuleInterruptedException)
+            {
+                // 중단된 반복 폐기 후 이미 확정된 조합만 선택
+                TimedStopReason = budget.Checks > maxChecks ? "CheckLimit"
+                    : budget.ElapsedMilliseconds >= maxMilliseconds ? "MaximumTime"
+                    : nodes >= maxNodes ? "NodeLimit" : "Interrupted";
+                status = next == null ? SearchStatus.Unresolved : SearchStatus.Completed;
+            }
+            catch (Exception exception)
+            {
+                // 예외 시 기본수까지 폐기하고 원인 보존
+                TimedStopReason = "Error";
+                status = SearchStatus.Error;
+                error = exception.ToString();
+            }
+
+            // 작업 한도와 경합하는 취소가 확정 착수보다 우선
+            if (token.IsCancellationRequested)
+            {
+                TimedStopReason = "Cancelled";
+                status = SearchStatus.Cancelled;
+            }
+
+            return new TimedSearchResult(status, snapshot, nodes, move, score, completedDepth, verdict, next, error);
+        }
+
+
+        // 현재 루트의 확정 후보 안에서만 이전 완료 착수를 맨 앞으로 이동
+        internal static void ApplyRootHint(int[] moves, int count, int hint)
+        {
+            // 집합과 다른 후보의 상대 순서 보존
+            int slot = Array.IndexOf(moves, hint, 0, count);
+
+            if (slot <= 0)
+            {
+                return;
+            }
+
+            Array.Copy(moves, 0, moves, 1, slot);
+            moves[0] = hint;
+        }
+
 
         // 호출자 버퍼에 정책별 합법 후보 작성 및 Unknown 전파
         public static MoveVerdict CollectCandidates(GomokuBoard board, int[] buffer, out int count,
@@ -280,14 +505,30 @@ namespace EliteGomoku
         }
 
 
-        // 동일 후보의 Negamax와 창 반전 및 복원 후 컷오프를 사용하는 Alpha-Beta
+        // 기존 고정 깊이 호출과 복원 회귀의 탐색 진입 계약 유지
         private static int Search(GomokuBoard board, int depth, int ply, int alpha, int beta, CandidatePolicy policy,
             SearchAlgorithm algorithm, MoveOrdering ordering, RuleBudget budget, CancellationToken token,
             int[][] buffers, int[][] orderingScores, TranspositionTable table, ref long nodes, out int bestMove)
         {
+            // 고정 깊이는 반복 힌트와 누적 한도 없이 기존 경로 사용
+            return SearchNodes(board, depth, ply, alpha, beta, policy, algorithm, ordering, budget, token,
+                buffers, orderingScores, table, ref nodes, out bestMove);
+        }
+
+
+        // 동일 후보의 Negamax와 창 반전 및 복원 후 컷오프를 사용하는 Alpha-Beta
+        private static int SearchNodes(GomokuBoard board, int depth, int ply, int alpha, int beta, CandidatePolicy policy,
+            SearchAlgorithm algorithm, MoveOrdering ordering, RuleBudget budget, CancellationToken token,
+            int[][] buffers, int[][] orderingScores, TranspositionTable table, ref long nodes, out int bestMove, int rootHint = -1, long maxNodes = long.MaxValue)
+        {
             // 취소와 규칙 예산을 종료 및 고비용 처리보다 먼저 확인
             bestMove = -1;
             Check(budget, token);
+            if (nodes >= maxNodes)
+            {
+                throw new RuleInterruptedException();
+            }
+
             nodes++;
             int alphaOriginal = alpha;
             int betaOriginal = beta;
@@ -333,6 +574,11 @@ namespace EliteGomoku
                 table.ApplyHint(buffers[ply], count, entry.BestMove);
             }
 
+            if (ply == 0 && rootHint >= 0)
+            {
+                ApplyRootHint(buffers[ply], count, rootHint);
+            }
+
             int best = -PositionEvaluator.Infinity;
 
             for (int i = 0; i < count; i++)
@@ -353,8 +599,8 @@ namespace EliteGomoku
                 {
                     int childAlpha = algorithm == SearchAlgorithm.AlphaBeta ? -beta : -PositionEvaluator.Infinity;
                     int childBeta = algorithm == SearchAlgorithm.AlphaBeta ? -alpha : PositionEvaluator.Infinity;
-                    score = -Search(board, depth - 1, ply + 1, childAlpha, childBeta, policy, algorithm, ordering,
-                        budget, token, buffers, orderingScores, table, ref nodes, out _);
+                    score = -SearchNodes(board, depth - 1, ply + 1, childAlpha, childBeta, policy, algorithm, ordering,
+                        budget, token, buffers, orderingScores, table, ref nodes, out _, -1, maxNodes);
                 }
                 finally
                 {

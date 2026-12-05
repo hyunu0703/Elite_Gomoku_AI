@@ -2,8 +2,8 @@
 
 - 기준일: 2026-12-05
 - 개발 기준: 루트 `AGENTS.md`, 알고리즘 설계서 14장 구현 순서, C# 코딩 규칙 및 Unity 설계 규칙
-- 현재 범위: 1단계 로컬 2인 대국, 2단계 패턴 참조 분류·평가, 3단계 후보 생성·기본 Negamax, 4단계 Alpha-Beta·탐색 정렬, 5단계 착수·복원 증분 캐시와 LUT, 6단계 Zobrist 해시와 TT
-- AI 착수 탐색: 고정 깊이 순수 C# API와 가지치기/정렬 비교 모드 구현. 화면 AI 턴 연결·강함 측정은 미수행
+- 현재 범위: 1단계 로컬 2인 대국, 2단계 패턴 참조 분류·평가, 3단계 후보 생성·기본 Negamax, 4단계 Alpha-Beta·탐색 정렬, 5단계 착수·복원 증분 캐시와 LUT, 6단계 Zobrist 해시와 TT, 7단계 반복 심화·시간 제한·취소와 AI 턴 연결
+- AI 착수 탐색: 기존 고정 깊이 API 보존, TT OFF 반복 심화와 사람 흑·AI 백 화면 연결 구현. 강함 측정은 미수행
 
 AI 활용 이력은 [AI 사용 기록](Development_Records/AI_Usage_Log.md) 한 파일에 게임 기능 구현·수정 작업의 지시 대화와 AI 작업 내용을 문장으로 요약한다. 현재 문서는 구현·검증 범위를 관리한다. 검증 자료 보관용 폴더는 별도로 만들지 않는다.
 
@@ -14,11 +14,11 @@ AI 활용 이력은 [AI 사용 기록](Development_Records/AI_Usage_Log.md) 한 
 | `Assets/Scripts/Core/GomokuBoard.cs` | 225칸, 중앙 첫 수, 교대 착수, 종료 입력 차단, 착수와 복원, 독립 스냅샷, 거리 2 후보·방향별 패턴·잠재력 집계·즉시 승리 증분 캐시와 64비트 Zobrist 키 |
 | `Assets/Scripts/Core/RenjuRules.cs` | 흑 정확한 5목, 백 5목 이상, 승리 우선, 장목·사사·재귀 삼삼, 예산 중단 시 Unknown |
 | `Assets/Scripts/Core/PositionEvaluator.cs` | 65,536개 기하학적 LUT, 증분 정적 평가와 전체 재계산 참조, 합법 후속 완성점·연장에 기반한 후보 정렬 정보와 필터 없는 참조 경로 |
-| `Assets/Scripts/Core/GomokuAI.cs` | 정확한 합법 후보, 선택적/완전 참조 정책, 스냅샷 기반 고정 깊이 Negamax/Alpha-Beta와 후보 확정 후 정렬, 완료·종료·중단·취소·오류 구분 |
+| `Assets/Scripts/Core/GomokuAI.cs` | 정확한 합법 후보, 선택적/완전 참조 정책, 스냅샷 기반 고정 깊이 Negamax/Alpha-Beta 및 TT OFF 반복 심화, 단일 시간·작업·누적 노드 예산, 착수 후 보드 확정과 취소 우선 |
 | `Assets/Scripts/Core/TranspositionTable.cs` | 호출 전용 고정 슬롯 TT, 전체 키·정책 문맥, 깊이·경계·메이트 거리 정규화와 후보 힌트 |
-| `Assets/Scripts/Runtime/GomokuGame.cs` | 실제 보드 소유, 작업 스레드 판정, 게임·작업·턴·버전 문맥 확인, 재시작과 취소 및 이전 결과 폐기 |
+| `Assets/Scripts/Runtime/GomokuGame.cs` | 실제 보드·모드 소유, 사람 판정과 백 AI 작업, 게임·작업·턴·버전·모드 문맥 확인, 확정 보드 적용과 복구·재시도·취소 |
 | `Assets/Scripts/Runtime/GomokuView.cs` | 씬에 직렬화된 UI 참조 검증, 착수 버튼 입력 전달, 텍스트와 돌의 색상·활성 상태 및 마지막 수 표식 갱신 |
-| `Assets/Scenes/SampleScene.unity` | Canvas, 대국판과 격자·화점·좌표, 225개 착수 칸과 돌, 상태 표시, 재시도·새 대국 버튼, Input System EventSystem |
+| `Assets/Scenes/SampleScene.unity` | Canvas, 대국판과 격자·화점·좌표, 225개 착수 칸과 돌, 상태 표시, 재시도·새 대국 버튼과 AI 대국 모드 토글, Input System EventSystem |
 | `Assets/UI/Fonts/MalgunGothic.ttf` | 씬의 Text 컴포넌트에 연결된 한글 폰트 |
 
 이미지를 새로 생성하지 않고 Unity 내장 UI 원형 스프라이트와 Image·Text·Button 컴포넌트를 사용한다. 한글 표시를 위해 로컬 Windows의 맑은 고딕 폰트를 폰트 에셋으로 가져왔다. 기존 Input System과 URP 2D 및 Windows 타깃을 유지한다. 메타데이터는 Unity가 생성했다.
@@ -183,11 +183,79 @@ dotnet Temp/StageSixBenchmark/bin/Release/net10.0/EliteGomoku.EditModeTests.dll
 
 필수 H1~H3·T1~T6와 Unity 두 테스트 어셈블리 및 A/B 측정의 실패·미실행 항목은 없다. 6단계 완료 기준인 동일 고정 깊이의 TT on/off 결과와 반환 착수 가치 일치를 확인했다. Unity Windows Release 플레이어 성능, 실제 사람 대국과 강함·P95 목표는 이번 단계의 필수 검증 밖이므로 실행하지 않았으며 미검증으로 남긴다. 후속은 7단계이며 이번에 구현하지 않았다.
 
+## 7단계 반복 심화·시간 제한·취소와 AI 턴 연결 (2026-12-05)
+
+### 이번 구현과 계약
+
+작업 시작 HEAD는 지시서의 기준인 `4afd72e773b1e6b002c5be2a50294ba8afc3b9a1`이고 시작 작업 트리는 깨끗했다. 이번 기능 이력은 [AI 사용 기록](Development_Records/AI_Usage_Log.md#반복-심화시간-제한취소와-ai-턴-연결-2026-12-05)에 연결한다. 앞의 1~6단계 검증은 과거 실행이며 아래 수치는 이번 실행이다.
+
+- `FindTimedMove`는 Selective + AlphaBeta + Tactical + TT OFF다. 하나의 RuleBudget과 토큰·경과 시간·작업 한도 및 누적 노드 수를 스냅샷 준비부터 모든 반복과 결과 보드 확정까지 공유한다. 목표 1,800ms 이후 새 깊이를 시작하지 않고 최대 2,000ms에서 협력적으로 중단한다. 깊이는 남은 빈 칸 이하로 제한한다.
+- 중앙 또는 좌표 인덱스 순서의 검증된 기본수를 보관한다. 검색과 같은 예산의 착수 후 스냅샷 확정이 모두 끝난 반복만 결과를 교체한다. 첫 반복에는 이전 깊이 힌트가 없고, 이후에는 직전 완료 수가 현재 루트 후보에 포함될 때만 순서를 옮긴다. 기존 고정 깊이 API와 TT on/off 정책은 유지했다.
+- 깊이 0 Completed는 점수 0의 검증된 기본수다. 기본수도 없으면 Unresolved, 전수 검사 결과 합법수가 없으면 NoLegalMove, 원래 종료/만석이면 Terminal이다. 취소는 확정 착수보다 우선하며 예외는 기존 착수 없이 Error와 원인을 반환한다.
+- GomokuGame이 모드와 실제 보드 및 작업 수명을 소유한다. AI는 독립 작업에서 확정한 NextBoard만 반환하며 활성 객체·게임/요청 ID·버전·수·색·모드·빈 칸·판정·착수 후 문맥을 검사한 뒤 한 번 교체한다. 메인 스레드 AI 적용 경로에는 TryPlay/IsLegal이 없다.
+- 직렬화된 Sidebar 토글은 초기 OFF이며 ON에서는 사람 흑·AI 백이다. 첫 수 이후와 작업 중에는 잠기고, 새 대국은 모드를 유지한다. AI 대기/복구에서는 보드를 잠그고 새 대국을 유지하며, 복구 재시도만 새 독립 작업을 시작한다. 취소된 과거 결과와 finally는 새 작업의 보드·UI·입력 상태를 변경하지 않는다. 신규 테스트 meta는 검증용 Unity가 생성한 파일을 복사했다.
+
+### 이번 실제 검증
+
+| 실행 | 실제 최종 결과 | 원본 근거 |
+| --- | --- | --- |
+| Unity 6000.3.23f1 컴파일·EliteGomoku.EditModeTests | 126건 통과, 실패·스킵 0 (기존 116 + 신규 10) | `Logs/StageSevenEditModeResults.xml`, `Logs/StageSevenEditMode.log` |
+| Unity 6000.3.23f1 EliteGomoku.PlayModeTests | 12건 통과, 실패·스킵 0 (기존 4 + 신규 기능 7 + 측정 1) | `Logs/StageSevenPlayModeResults.xml`, `Logs/StageSevenPlayMode.log` |
+| .NET SDK 10.0.402 / .NET 10.0.13 Release 보조 검사 | 125건 통과, 실패·스킵 0; Unity 씬 직렬화 1건 제외 | `Logs/StageSevenDotNetResults.xml`, `Logs/StageSevenDotNet.log`, `Logs/StageSevenDotNetEnvironment.log` |
+
+- E1: 흑/백의 밀집·즉시 승리·유일 방어 국면에서 깊이 1·2·3의 완료 깊이·점수·착수 가치와 합법성 및 착수 후 보드를 기존 고정 깊이와 비교했다. 원본 돌·턴·버전·해시·증분 캐시 불변도 확인했다.
+- E2: 고정 밀집 백 국면, 최대 깊이 3에서 maxChecks=1은 기본수 전 Unresolved다. 기본수 후 83, 루트 검색 완료 후 3,626, 착수 후 보드 준비 후 3,666에서 예산을 제한하면 모두 이전 기본수 Completed/0을 보존했다. 깊이 1의 누적 7노드 한도와 8노드에서 높은 반복 중단은 모두 깊이 1 결과를 보존했다. 실제 카운트는 Edit Mode XML의 TestContext 원문에도 있다. Sleep이나 장치 속도는 이 경계를 결정하지 않는다.
+- E3: 사전·기본수 후·완료 깊이 후 취소, 작업 한도와 취소의 동시 경계, 기본수/완료 깊이 후 예외, 종료·만석·전체 금수와 미완료 구분 및 잘못된 인자 거부를 확인했다.
+- E4: 실제 32개 루트 후보의 집합·상한·힌트 외 상대 순서를 보존했다. 기존 6단계 TT on/off·독립 참조 탐색·자식 예외/중단 복원 회귀도 전체 실행에 포함했다.
+- P1: 실제 SampleScene EventSystem의 레이캐스트와 포인터 클릭으로 OFF의 두 사람 착수, 토글 ON, 중앙 흑 한 수와 자동 백 한 수 및 흑 차례 복귀를 확인했다. 토글과 라벨·보드 직렬화 참조, 첫 판정 중 토글 잠금, 모드 유지 재시작을 확인했다.
+- P2: 완료 신호로 대기시킨 AI에서 클릭·직접 호출·중복 재시도를 차단했다. Unresolved·Error·문맥 불일치·예기치 않은 Terminal/NoLegalMove·작업 예외 모두 실제 보드/백 턴을 보존하고 복구 UI를 표시했다. 재시도는 새 작업 하나만 생성하며 복구 중 재활성화는 자동 재시도하지 않는다.
+- P3: AI 대기 중 새 대국·비활성화/재활성화·씬 교체 후 예전 결과를 제어된 순서로 반환해 새 작업의 UI·입력 잠금·보드 불변과 토큰 취소를 확인했다. 사람 승리 뒤에는 AI가 시작되지 않으며 종료 입력 거부와 종료 후 모드 전환도 확인했다.
+
+초기 Unity 제한 실행은 로그 없이 종료되어 같은 Temp 복사본 실행 권한을 확장했다. 첫 컴파일의 테스트 Object 이름 충돌은 수정했고, 첫 Play Mode는 10/11 통과로 Sidebar 포인터가 실패했다. 기존 16:9 기준 씬에 맞춰 검증용 Game View의 16:9 표시 항목을 선택한 뒤 11/11 통과했고, 최종 보강 소스는 위 126/12 통과다. 첫 Play 실패 원본은 `Logs/StageSevenPlayModeFirstResults.xml`·`Logs/StageSevenPlayModeFirst.log`, 중간 통과는 `Logs/StageSevenPlayModeSecondResults.xml`·`Logs/StageSevenPlayModeSecond.log`에 보존했다. 초기 컴파일 실패 로그는 재실행에서 덮어써 별도 원본을 보존하지 못했다. 보조 환경 조회의 `dotnet --info`는 Service Control Manager 접근 제한으로 실패하여 `dotnet --version`과 `dotnet --list-runtimes`로 SDK/런타임을 기록했다. 테스트 실행 실패와는 별개다.
+
+검증은 기존 가져오기 캐시가 있는 `Temp/StageSixUnity`에 허용된 최종 소스와 씬·테스트를 동기화하여 수행했다. 원본 프로젝트 설정에는 최종 변경이 없다. 마지막 범위 점검에서 ShaderGraphSettings.asset에 내용 차이 없는 LF 변경 표시가 나타나 시작 상태의 CRLF로 복원했고 허용 목록 밖 변경이 사라진 것을 확인했다. 최종 8개 코드·씬·테스트·신규 meta의 원본/검증 복사본 SHA-256 일치는 `Logs/StageSevenSourceHashes.json`에 있다. 최종 Play Mode는 작은 토큰 캡처·요청 타이머 위치 수정과 테스트 공백 정리까지 포함하여 전체 컴파일·실행했다. 전체 원본/복사본 대조에서 ProjectSettings.asset와 ShaderGraphSettings.asset의 바이트 차이는 줄바꿈/인코딩 차이뿐이며 `git diff --no-index` 내용 차이는 없었다. 원본 Assets·Packages의 다른 내용 차이는 없었다.
+
+실행 명령 (PowerShell Start-Process -WindowStyle Hidden, 상대 경로는 저장소 루트 기준):
+
+```powershell
+$unityPath = 'C:\Program Files\Unity\Hub\Editor\6000.3.23f1\Editor\Unity.exe'
+# 각 인수 목록으로 Start-Process 실행, 두 Unity 실행은 순차 실행
+& $unityPath -batchmode -nographics -projectPath "$PWD/Temp/StageSixUnity" -runTests -testPlatform EditMode -assemblyNames EliteGomoku.EditModeTests -testResults "$PWD/Logs/StageSevenEditModeResults.xml" -logFile "$PWD/Logs/StageSevenEditMode.log"
+& $unityPath -batchmode -projectPath "$PWD/Temp/StageSixUnity" -runTests -testPlatform PlayMode -assemblyNames EliteGomoku.PlayModeTests -testResults "$PWD/Logs/StageSevenPlayModeResults.xml" -logFile "$PWD/Logs/StageSevenPlayMode.log"
+dotnet run --project Temp/StageSevenChecks/Checks.csproj -c Release --no-restore
+git diff --check
+git status --short
+```
+
+### 이번 Unity TT OFF 시간 측정
+
+AMD Ryzen 7 9800X3D 8-Core Processor / Windows 11 build 10.0.26300 / Unity 6000.3.23f1 Windows x64 Editor Mono / batchmode Play Mode Test Runner다. Release 플레이어나 별도 .NET 시간 측정이 아니다. 모든 표본은 target=1800ms, maximum=2000ms, maxDepth=16, maxNodes=maxChecks=long.MaxValue, Selective + AlphaBeta + Tactical + TT OFF다. 깊이 상한은 빈 칸 수로 다시 제한한다.
+
+각 입력에서 첫 측정 호출 1회(cold-first-fixture), 준비 1회(warmup), 준비 후 5회(warm1~5)를 실행했다. 여기의 냉간은 해당 입력의 첫 측정 호출이며 프로세스 재시작·LUT 초기화를 분리한 냉간 측정은 아니다. 입력·차례·21개 전체 표본의 상태·깊이·노드·기본수 여부·중단 원인은 `Logs/StageSevenUnityBenchmark.log`와 Play Mode XML의 `StageSevenTimedMeasurements` 출력에 남겼다.
+
+- empty: 225칸 빈 보드, 흑 차례. 사람 첫 수 규칙상 Runtime AI 요청이 없으므로 작업 스레드의 Core만 측정하고 요청→적용 시간은 해당 없음(-1)이다.
+- middle: 중앙부터 인덱스 `112,113,97,127,98,126,81,141,95,129,65`를 교대로 합법 착수한 11수·백 차례다.
+- dense4107: 모든 칸을 `(x+2*y)%4<2`이면 흑, 아니면 백으로 채운 뒤 `37,73,103,115,147,199`를 비운 기존 6단계 시드 4107 국면, 백 차례다.
+
+작업 시간은 Task.Run 진입부터 엔진 결과 반환까지다. middle/dense의 요청→적용은 GomokuGame 요청 진입의 스냅샷 준비 전부터 메인 스레드 NextBoard 교체와 UI 갱신 후까지다. 이 두 국면은 비직렬화된 측정 연결점으로 같은 실제 엔진과 토큰을 호출하며 실제 게임의 적용·표시 경로를 거친다. 연결점 없는 기본 엔진 경로는 P1에서 별도로 검증했다.
+
+| 입력 | 첫 호출 작업 / 적용 ms | 준비 후 작업 중앙값 (최대) ms | 준비 후 요청→적용 중앙값 (최대) ms | 완료 깊이 / 준비 후 노드 범위 | 중단 원인 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| empty | 2002.339 / 해당 없음 | 2000.083 (2000.150) | 해당 없음 | 4 / 3519~3793 | MaximumTime |
+| middle | 2000.399 / 2002.246 | 2000.067 (2000.111) | 2002.091 (2002.437) | 2 / 1683~2060 | MaximumTime |
+| dense4107 | 16.193 / 17.456 | 15.451 (17.073) | 16.362 (18.324) | 6 / 396~396 | DepthLimit |
+
+21개 표본 모두 Completed이고 깊이 0 기본수 사용은 없었다. 최대 시간 중단에서 이미 확정된 마지막 완료 깊이를 반환했다. 2,000ms를 조금 넘는 실제 경과 시간은 OS 스케줄링·GC·협력적 검사 지점의 영향을 포함하며 하드 실시간 보장이 아니다. 5회 표본으로 P95 2초·승률·실전 강함이나 기존 버전 대비 성능 향상을 주장하지 않는다.
+
+### 미실행 및 남은 범위
+
+7단계의 E1~E4·P1~P3와 Unity 두 어셈블리 및 지정 세 국면 측정은 위 범위에서 실행했으며 최종 실패·스킵은 없다. Unity Windows Release 플레이어 빌드·배포, 사람이 직접 조작하는 수동 장치 대국, 프로세스 재시작 냉간 성능·P95·승률·강함은 실행하지 않았다. 빈 보드의 Runtime AI 요청→적용은 사람 흑 첫 수 계약상 해당 없음이다. 기존 화면의 다른 종횡비 대응은 수정하지 않았으며 포인터 회귀는 16:9에서 수행했다. 8단계 VCF/VCT·전술 확장 및 커밋·푸시·PR은 수행하지 않았다.
+
 ## 남은 단계와 검증 한계
 
-- 다음 작업은 설계서 7단계 반복 심화·시간 제어·취소이며 이번 작업에서는 구현하지 않았다.
-- 이후: 반복 심화·시간 제어 및 실제 AI 턴 연결, VCF/VCT 순서
-- 기하학적 증분 캐시와 전체 재계산 비교는 5단계에서 수행했다. 해시·TT의 문맥·정책별 분리와 복원 비교는 위 6단계에서 이번 실행으로 수행했다.
+- 7단계 구현과 이번 검증 결과는 위 기록을 따른다. 8단계 VCF는 구현하지 않았다.
+- 이후 단계: VCF, VCT·전술 확장 순서. 이번 작업에서는 진행하지 않았다.
+- 기하학적 증분 캐시와 전체 재계산 비교 및 해시·TT의 문맥·정책별 분리와 복원은 앞의 5·6단계 기록을 따른다. 해당 기존 회귀도 이번 7단계 전체 테스트에 포함했다.
 - 금수 참조기는 별도 구현이지만 동일 문서에 기반한다. 알려진 외부 정답 문제군으로 규칙 검증 범위를 계속 확장해야 한다.
 - 재귀 판정의 할당 최소화와 성능 개선은 아직 수행하지 않았다. 제한 시간은 협력적 중단이며 엄격한 실시간 보장이 아니다.
 - Unity Windows Release 플레이어 빌드·배포, 실제 사람 대국, AI 강함과 실전 성능은 미검증이다. 위 .NET 국면별 측정과 구분한다.

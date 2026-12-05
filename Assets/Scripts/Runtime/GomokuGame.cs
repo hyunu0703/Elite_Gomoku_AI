@@ -24,6 +24,16 @@ namespace EliteGomoku
         private long requestId;
         private int retryMove = -1;
         private bool isPending;
+        private bool playAgainstAi;
+        private bool aiRecovery;
+
+        // 결정적 작업 수명 검증과 요청 지연 측정용 비직렬화 연결점
+        private Func<GomokuBoard, CancellationToken, Task<TimedSearchResult>> aiWork = null;
+        private Action<TimedSearchResult, double, double> aiMeasured = null;
+        private Action<long> aiFinished = null;
+        public bool PlayAgainstAi => playAgainstAi;
+        public bool IsAiRecovery => aiRecovery;
+        private bool IsAiTurn => playAgainstAi && board != null && board.Outcome == GameOutcome.Ongoing && board.SideToMove == Stone.White;
         public GomokuBoard Snapshot => board.Clone();
         public bool IsPending => isPending;
 
@@ -48,10 +58,12 @@ namespace EliteGomoku
             view.MoveRequested += TryPlayerMove;
             view.RestartRequested += StartGame;
             view.RetryRequested += RetryMove;
+            view.ModeRequested += ChangeMode;
 
             if (board != null)
             {
-                view.Render(board, StatusText(), false, retryMove >= 0);
+                Render(aiRecovery ? "AI가 착수를 확정하지 못했어요. 재시도하거나 새 대국을 시작하세요." : StatusText(), IsAiTurn, aiRecovery || retryMove >= 0);
+                StartAiTurn();
             }
         }
 
@@ -78,6 +90,7 @@ namespace EliteGomoku
             view.MoveRequested -= TryPlayerMove;
             view.RestartRequested -= StartGame;
             view.RetryRequested -= RetryMove;
+            view.ModeRequested -= ChangeMode;
         }
 
 
@@ -89,7 +102,8 @@ namespace EliteGomoku
             gameId++;
             board = new GomokuBoard();
             retryMove = -1;
-            view.Render(board, "흑 차례 · 중앙 H8에 첫 돌을 놓으세요", false, false);
+            aiRecovery = false;
+            Render("흑 차례 · 중앙 H8에 첫 돌을 놓으세요", false, false);
         }
 
 
@@ -97,14 +111,14 @@ namespace EliteGomoku
         public async void TryPlayerMove(int index)
         {
             // 연속 입력과 종료 상태 및 잘못된 좌표의 조기 차단
-            if (!isActiveAndEnabled || board == null || isPending || board.Outcome != GameOutcome.Ongoing)
+            if (!isActiveAndEnabled || board == null || isPending || IsAiTurn || aiRecovery || board.Outcome != GameOutcome.Ongoing)
             {
                 return;
             }
 
             if (index < 0 || index >= GomokuBoard.CellCount || board[index] != Stone.Empty)
             {
-                view.Render(board, "비어 있는 교차점을 선택하세요", false, retryMove >= 0);
+                Render("비어 있는 교차점을 선택하세요", false, retryMove >= 0);
                 return;
             }
 
@@ -119,7 +133,7 @@ namespace EliteGomoku
             Stone expectedColor = board.SideToMove;
             int milliseconds = Mathf.Clamp(ruleMilliseconds, 1, 2000);
             isPending = true;
-            view.Render(board, "착수 판정 중…", true, false);
+            Render("착수 판정 중…", true, false);
 
             try
             {
@@ -138,12 +152,13 @@ namespace EliteGomoku
                 {
                     board = snapshot;
                     retryMove = -1;
-                    view.Render(board, StatusText(), false, false);
+                    Render(StatusText(), IsAiTurn, false);
+                    StartAiTurn();
                 }
                 else
                 {
                     retryMove = verdict == MoveVerdict.Unknown ? index : -1;
-                    view.Render(board, VerdictText(verdict), false, retryMove >= 0);
+                    Render(VerdictText(verdict), false, retryMove >= 0);
                 }
             }
             catch (Exception exception)
@@ -154,7 +169,7 @@ namespace EliteGomoku
                     Debug.LogException(exception, this);
                     isPending = false;
                     retryMove = index;
-                    view.Render(board, "판정 오류 · 재시도 또는 다른 위치를 선택하세요", false, true);
+                    Render("판정 오류 · 재시도 또는 다른 위치를 선택하세요", false, true);
                 }
             }
             finally
@@ -185,7 +200,17 @@ namespace EliteGomoku
         private void RetryMove()
         {
             // 자동 반복 없이 명시적 입력만 처리
-            if (retryMove >= 0)
+            if (isPending)
+            {
+                return;
+            }
+
+            if (aiRecovery && IsAiTurn)
+            {
+                aiRecovery = false;
+                StartAiTurn();
+            }
+            else if (retryMove >= 0)
             {
                 TryPlayerMove(retryMove);
             }
@@ -198,8 +223,151 @@ namespace EliteGomoku
         {
             // 취소와 수명 및 좌표 소유권 확인
             return this != null && isActiveAndEnabled && !source.IsCancellationRequested &&
+                ReferenceEquals(cancellation, source) && board != null && board.Outcome == GameOutcome.Ongoing &&
+                index >= 0 && index < GomokuBoard.CellCount &&
                 gameId == expectedGame && requestId == expectedRequest && board.Version == expectedVersion &&
                 board.MoveCount == expectedTurn && board.SideToMove == expectedColor && board[index] == Stone.Empty;
+        }
+
+
+        // 시작 전 또는 종료 후에만 게임 모드 변경 및 같은 씬의 새 대국 시작
+        private void ChangeMode(bool enabledAi)
+        {
+            // 판정과 탐색 중 또는 진행 중 첫 수 이후의 전환 차단
+            if (isPending || (board != null && board.MoveCount > 0 && board.Outcome == GameOutcome.Ongoing))
+            {
+                return;
+            }
+
+            playAgainstAi = enabledAi;
+            StartGame();
+        }
+
+
+        // 모드와 입력 소유권을 화면에 전달
+        private void Render(string message, bool locked, bool canRetry)
+        {
+            // 화면은 게임이 소유한 상태의 표시만 담당
+            view.Render(board, message, locked, canRetry);
+            view.RenderMode(playAgainstAi, !isPending && (board.MoveCount == 0 || board.Outcome != GameOutcome.Ongoing));
+        }
+
+
+        // 백 AI 차례의 독립 스냅샷과 작업 수명 시작
+        private async void StartAiTurn()
+        {
+            // 중복 요청과 종료 및 복구 대기의 자동 재시도 차단
+            if (!isActiveAndEnabled || !IsAiTurn || isPending || aiRecovery)
+            {
+                return;
+            }
+
+            var requestClock = System.Diagnostics.Stopwatch.StartNew();
+            var snapshot = board.Clone();
+            var source = new CancellationTokenSource();
+            cancellation = source;
+            CancellationToken token = source.Token;
+            long expectedGame = gameId;
+            long expectedRequest = ++requestId;
+            long expectedVersion = board.Version;
+            int expectedTurn = board.MoveCount;
+            Stone expectedColor = board.SideToMove;
+            bool expectedMode = playAgainstAi;
+            var work = aiWork;
+            isPending = true;
+            Render("AI가 생각 중…", true, false);
+
+            try
+            {
+                // 작업 스레드에는 독립 보드와 토큰 및 미리 캡처한 연결점만 전달
+                double workerMilliseconds = 0;
+                TimedSearchResult result = await Task.Run(async () =>
+                {
+                    var workerClock = System.Diagnostics.Stopwatch.StartNew();
+                    TimedSearchResult value = work == null
+                        ? new GomokuAI().FindTimedMove(snapshot, token)
+                        : await work(snapshot, token);
+                    workerMilliseconds = workerClock.Elapsed.TotalMilliseconds;
+                    return value;
+                });
+
+                // 오래된 결과는 메시지와 입력 상태까지 전부 폐기
+                if (!IsCurrentAi(expectedGame, expectedRequest, expectedVersion, expectedTurn, expectedColor, expectedMode, source))
+                {
+                    return;
+                }
+
+                bool valid = result.Status == SearchStatus.Completed && result.Move >= 0 && result.Move < GomokuBoard.CellCount &&
+                    CanApply(expectedGame, expectedRequest, expectedVersion, expectedTurn, expectedColor, result.Move, source) &&
+                    result.SourceVersion == expectedVersion && result.SourceColor == expectedColor &&
+                    (result.Verdict == MoveVerdict.Legal || result.Verdict == MoveVerdict.Win) &&
+                    result.NextBoard != null && result.NextBoard.MoveCount == expectedTurn + 1 &&
+                    result.NextBoard.Version == expectedVersion + 1 && result.NextBoard.LastMove == result.Move &&
+                    result.NextBoard[result.Move] == expectedColor && result.NextBoard.SideToMove == Stone.Black;
+                isPending = false;
+
+                if (valid)
+                {
+                    // 동일 문맥의 착수 후 보드를 재귀 판정 없이 한 번만 교체
+                    board = result.NextBoard;
+                    aiRecovery = false;
+                    Render(StatusText(), false, false);
+                }
+                else
+                {
+                    if (result.Status != SearchStatus.Unresolved && result.Status != SearchStatus.Cancelled)
+                    {
+                        Debug.LogError("AI result rejected: " + result.Status + " " + result.Error, this);
+                    }
+
+                    EnterAiRecovery();
+                }
+
+                aiMeasured?.Invoke(result, workerMilliseconds, requestClock.Elapsed.TotalMilliseconds);
+            }
+            catch (Exception exception)
+            {
+                // 현재 작업의 예외만 진단하고 보드와 차례 유지
+                if (IsCurrentAi(expectedGame, expectedRequest, expectedVersion, expectedTurn, expectedColor, expectedMode, source))
+                {
+                    Debug.LogException(exception, this);
+                    isPending = false;
+                    EnterAiRecovery();
+                }
+            }
+            finally
+            {
+                // 예전 finally의 새 요청 상태 변경 차단 및 해당 작업의 CTS 해제
+                if (ReferenceEquals(cancellation, source))
+                {
+                    cancellation = null;
+                }
+
+                source.Dispose();
+                aiFinished?.Invoke(expectedRequest);
+            }
+        }
+
+
+        // 결과 좌표와 무관한 활성 AI 요청 문맥 확인
+        private bool IsCurrentAi(long expectedGame, long expectedRequest, long expectedVersion, int expectedTurn,
+            Stone expectedColor, bool expectedMode, CancellationTokenSource source)
+        {
+            // 새 대국과 모드 및 활성 객체와 작업 소유권 전체 비교
+            return this != null && isActiveAndEnabled && ReferenceEquals(cancellation, source) &&
+                !source.IsCancellationRequested && expectedMode && playAgainstAi == expectedMode &&
+                gameId == expectedGame && requestId == expectedRequest && board != null &&
+                board.Outcome == GameOutcome.Ongoing && board.Version == expectedVersion &&
+                board.MoveCount == expectedTurn && board.SideToMove == expectedColor && IsAiTurn;
+        }
+
+
+        // 확정 착수 부재의 명시적 사용자 복구 대기
+        private void EnterAiRecovery()
+        {
+            // 자동 패배나 자동 재시도 없이 AI 차례 입력 잠금 유지
+            aiRecovery = true;
+            Render("AI가 착수를 확정하지 못했어요. 재시도하거나 새 대국을 시작하세요.", true, true);
         }
 
 

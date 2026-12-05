@@ -16,6 +16,7 @@ namespace EliteGomoku
         private readonly long maxChecks;
         private readonly CancellationToken token;
         public long Checks { get; private set; }
+        public long ElapsedMilliseconds => clock.ElapsedMilliseconds;
 
         // 하나의 절대 예산 생성
         public RuleBudget(int milliseconds = int.MaxValue, CancellationToken token = default, long maxChecks = long.MaxValue)
