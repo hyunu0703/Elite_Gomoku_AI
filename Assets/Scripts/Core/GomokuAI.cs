@@ -6,7 +6,7 @@ namespace EliteGomoku
     public enum CandidatePolicy { Selective, FullReference }
     public enum SearchAlgorithm { Negamax, AlphaBeta }
     public enum MoveOrdering { None, Tactical }
-    public enum TimedMoveSource { None, Fallback, Iterative, VcfWin, VcfDefense, VctWin, VctDefense }
+    public enum TimedMoveSource { None, Fallback, Iterative, VcfWin, VcfDefense, VctWin, VctDefense, TacticalDefense }
     public enum SearchStatus { Completed, NoLegalMove, Terminal, Unresolved, Cancelled, Error }
 
     /// <summary>
@@ -87,6 +87,7 @@ namespace EliteGomoku
         public const int InnerLimit = 16;
         public const int MaxDepth = 64;
         private const int TacticalThreshold = 1500;
+        private const int ShortThreatPly = 3;
 
         // 결정적 중단 순서 검증용 호출별 비직렬화 연결점
         internal Action<string, int, RuleBudget> TimedCheckpoint;
@@ -96,6 +97,8 @@ namespace EliteGomoku
         internal long VctNodes { get; private set; }
         internal string VctStopReason { get; private set; }
         internal TacticalExtension Extension { get; private set; }
+        internal long ShortThreatNodes { get; private set; }
+        internal string ShortThreatStopReason { get; private set; }
         internal long VcfMilliseconds { get; private set; }
         internal long VcfNodes { get; private set; }
         internal string VcfStopReason { get; private set; }
@@ -115,6 +118,8 @@ namespace EliteGomoku
             var budget = new RuleBudget(maxMilliseconds, token, maxChecks);
             TimedStopReason = "DepthLimit";
             GeneralMilliseconds = 0;
+            ShortThreatNodes = 0;
+            ShortThreatStopReason = "Skipped";
             VctMilliseconds = 0;
             VctNodes = 0;
             VctStopReason = "Skipped";
@@ -325,6 +330,52 @@ namespace EliteGomoku
                     }
                 }
 
+                // 확장 한도와 무관하게 기본수의 짧은 상대 강제승 확인
+                if (useVct && sourceKind == TimedMoveSource.Fallback && next.Outcome == GameOutcome.Ongoing &&
+                    nodes < maxNodes && budget.ElapsedMilliseconds < targetMilliseconds &&
+                    HasShortForcedLoss(next, budget, token, ref nodes, maxNodes))
+                {
+                    // 이미 확인된 패배 기본수는 미완료 방어로 복귀 금지
+                    GomokuBoard losingFallback = next;
+                    next = null;
+                    TimedCheckpoint?.Invoke("ShortDefenseStart", 0, budget);
+                    Check(budget, token);
+                    var defenses = new int[GomokuBoard.CellCount];
+                    var defenseScores = new int[GomokuBoard.CellCount];
+                    RequireComplete(CollectCandidates(board, defenses, out int defenseCount, CandidatePolicy.FullReference, true, budget));
+                    OrderMoves(board, defenses, defenseCount, defenseScores, budget);
+
+                    for (int i = 0; i < defenseCount; i++)
+                    {
+                        Check(budget, token);
+                        var prepared = snapshot.Clone();
+                        MoveVerdict defenseVerdict = prepared.TryPlay(defenses[i], budget);
+                        RequireComplete(defenseVerdict);
+
+                        if (HasShortForcedLoss(prepared, budget, token, ref nodes, maxNodes))
+                        {
+                            continue;
+                        }
+
+                        // 상한 내 증명 부재만 확인한 실제 착수 보드 보존
+                        next = prepared;
+                        move = defenses[i];
+                        verdict = defenseVerdict;
+                        sourceKind = TimedMoveSource.TacticalDefense;
+                        ShortThreatStopReason = "DefensePrepared";
+                        TimedCheckpoint?.Invoke("ShortDefensePrepared", 0, budget);
+                        Check(budget, token);
+                        break;
+                    }
+
+                    if (next == null)
+                    {
+                        // 전수 확인된 짧은 패배만 있을 때 기존 합법 기본수 유지
+                        next = losingFallback;
+                        ShortThreatStopReason = "NoDefense";
+                    }
+                }
+
                 long generalStarted = budget.ElapsedMilliseconds;
                 try
                 {
@@ -361,6 +412,13 @@ namespace EliteGomoku
                             {
                                 throw new InvalidOperationException("Completed root returned an invalid move");
                             }
+                        }
+
+                        // 완료 깊이가 얕거나 확장이 소진된 선택의 짧은 강제 패배 재확인
+                        if (useVct && HasShortForcedLoss(prepared, budget, token, ref nodes, maxNodes))
+                        {
+                            ShortThreatStopReason = "RejectedIterative";
+                            continue;
                         }
 
                         TimedCheckpoint?.Invoke("Prepared", depth, budget);
@@ -423,6 +481,41 @@ namespace EliteGomoku
 
             Array.Copy(moves, 0, moves, 1, slot);
             moves[0] = hint;
+        }
+
+
+        // 실제 다음 차례에서 모든 합법 응수를 확인하는 최대 3 ply VCF 증명
+        private bool HasShortForcedLoss(GomokuBoard prepared, RuleBudget budget, CancellationToken token,
+            ref long nodes, long maxNodes)
+        {
+            // 종료 결과는 기존 승패 처리에 위임
+            if (prepared.Outcome != GameOutcome.Ongoing)
+            {
+                return false;
+            }
+
+            long startedNodes = nodes;
+            ThreatResult reply;
+
+            try
+            {
+                TimedCheckpoint?.Invoke("ShortThreat", 0, budget);
+                reply = ThreatSearch.FindWin(prepared, prepared.SideToMove, ShortThreatPly, budget, token, ref nodes, maxNodes);
+                Check(budget, token);
+            }
+            finally
+            {
+                ShortThreatNodes += nodes - startedNodes;
+            }
+
+            if (reply.Status == ThreatStatus.Aborted)
+            {
+                ShortThreatStopReason = "Aborted";
+                throw new RuleInterruptedException();
+            }
+
+            ShortThreatStopReason = reply.Status.ToString();
+            return reply.Status == ThreatStatus.ProvenWin;
         }
 
 

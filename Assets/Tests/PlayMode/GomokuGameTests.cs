@@ -557,6 +557,55 @@ namespace EliteGomoku.Tests
         }
 
 
+        // 제한 방어 출처의 확정 보드를 실제 백 AI 턴에 한 번 적용
+        [UnityTest]
+        public IEnumerator TacticalDefenseAppliesOneWhiteStoneInScene()
+        {
+            // 0-based 복합 합성 열린 삼, 백 차례와 완료 깊이 1의 재현 조건
+            GomokuGame game = Object.FindFirstObjectByType<GomokuGame>();
+            ModeToggle(game).isOn = true;
+            game.enabled = false;
+            var cells = new byte[225];
+
+            foreach (int index in new[] { 110, 111, 112, 32, 48, 56, 72 })
+            {
+                cells[index] = (byte)Stone.Black;
+            }
+
+            foreach (int index in new[] { 144, 160, 50, 78, 40, 152 })
+            {
+                cells[index] = (byte)Stone.White;
+            }
+
+            var input = (GomokuBoard)typeof(GomokuBoard).GetMethod("FromPosition", BindingFlags.Static | BindingFlags.NonPublic)
+                .Invoke(null, new object[] { cells, Stone.White });
+            SetField(game, "board", input);
+            TimedSearchResult observed = default;
+            bool measured = false;
+            SetField(game, "aiMeasured", (Action<TimedSearchResult, double, double>)((value, work, applied) =>
+            {
+                observed = value;
+                measured = true;
+            }));
+            SetField(game, "aiWork", (Func<GomokuBoard, CancellationToken, Task<TimedSearchResult>>)((snapshot, token) =>
+                Task.Run(() => new GomokuAI().FindTimedMove(snapshot, token, maxDepth: 1), token)));
+            game.enabled = true;
+            yield return WaitFor(() => measured);
+
+            // 일반 완료 깊이가 없는 방어도 기존 확정 보드 적용 계약 유지
+            Assert.That(observed.Source, Is.EqualTo(TimedMoveSource.TacticalDefense));
+            Assert.That(observed.CompletedDepth, Is.Zero);
+            Assert.That(observed.Move, Is.EqualTo(109).Or.EqualTo(113));
+            Assert.That(game.Snapshot.MoveCount, Is.EqualTo(input.MoveCount + 1));
+            Assert.That(game.Snapshot[observed.Move], Is.EqualTo(Stone.White));
+            Assert.That(game.Snapshot.SideToMove, Is.EqualTo(Stone.Black));
+            Assert.That(game.Snapshot.Outcome, Is.EqualTo(GameOutcome.Ongoing));
+            game.StartGame();
+            yield return null;
+            Assert.That(game.Snapshot.MoveCount, Is.Zero);
+        }
+
+
         // 실제 엔진이 증명한 백 VCT 한 수의 씬 적용과 종료 확인
         [UnityTest]
         public IEnumerator VctResultAppliesOneWhiteStoneInScene()

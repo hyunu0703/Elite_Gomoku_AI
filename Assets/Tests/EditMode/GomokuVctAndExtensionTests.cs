@@ -15,6 +15,135 @@ namespace EliteGomoku.Tests
         private static readonly int[] Dy = { 0, 1, 1, -1 };
         private static long referenceReplies;
 
+        // 백 착수 직전 합성 열린 삼의 실제 선택과 독립 강제승 재생
+        [TestCase("real")]
+        [TestCase("busy")]
+        [TestCase("horizon")]
+        [TestCase("fake")]
+        [TestCase("counter")]
+        [TestCase("counterFour")]
+        [TestCase("opening")]
+        public void WhiteTurnThreeRegression(string fixture)
+        {
+            // 실전 기보가 없는 합성 국면과 기본 1800/2000ms 예산
+            var board = fixture == "opening"
+                ? GomokuAITests.Position("7,7", "", Stone.White)
+                : GomokuAITests.Position((fixture == "busy" || fixture == "horizon") ? "5,7 6,7 7,7 2,2 3,3 11,3 12,4" : "5,7 6,7 7,7", fixture == "fake" ? "3,7 9,7"
+                    : fixture == "counter" ? "0,10 1,10 2,10 3,10" : fixture == "counterFour" ? "5,10 6,10 7,10" : (fixture == "busy" || fixture == "horizon") ? "9,9 10,10 5,3 3,5 10,2 2,10" : "10,10 11,10", Stone.White);
+            var candidates = new int[225];
+            Assert.That(GomokuAI.CollectCandidates(board, candidates, out int count), Is.Not.EqualTo(MoveVerdict.Unknown));
+            var ai = new GomokuAI();
+            var watch = Stopwatch.StartNew();
+            TimedSearchResult result = default;
+            GomokuAITests.AssertUnchanged(board, () => result = ai.FindTimedMove(board, maxDepth: fixture == "horizon" ? 1 : 16));
+            watch.Stop();
+            TestContext.WriteLine($"WHITE fixture={fixture} cells={string.Join(",", board.CopyCells())} ms={watch.Elapsed.TotalMilliseconds:F3} move={result.Move} source={result.Source} depth={result.CompletedDepth} status={result.Status} stop={ai.TimedStopReason} vcf={ai.VcfStopReason} vct={ai.VctStopReason} short={ai.ShortThreatStopReason}/{ai.ShortThreatNodes} ext={ai.Extension.StopReason}/{ai.Extension.Children}/{ai.Extension.Milliseconds:F3} candidates={string.Join(",", new ArraySegment<int>(candidates, 0, count))}");
+            Assert.That(result.Status, Is.EqualTo(SearchStatus.Completed));
+            Assert.That(ReferenceRenjuRules.Classify(board.CopyCells(), result.Move, Stone.White), Is.EqualTo(MoveVerdict.Legal).Or.EqualTo(MoveVerdict.Win));
+
+            if (fixture == "real" || (fixture == "busy" || fixture == "horizon"))
+            {
+                Assert.That(RealThree(board.CopyCells(), 112, Stone.Black), Is.True);
+                Assert.That(Array.IndexOf(candidates, 109, 0, count), Is.GreaterThanOrEqualTo(0));
+                Assert.That(Array.IndexOf(candidates, 113, 0, count), Is.GreaterThanOrEqualTo(0));
+                Assert.That(Reference(board.CopyCells(), Stone.White, Stone.White, 3), Is.False, "No faster white threat win");
+                var defense = board.Clone();
+                Assert.That(defense.TryPlay(109), Is.EqualTo(MoveVerdict.Legal));
+                Assert.That(Reference(defense.CopyCells(), Stone.Black, Stone.Black, 3), Is.False, "Legal defense exists");
+                Assert.That(Reference(result.NextBoard.CopyCells(), Stone.Black, Stone.Black, 3), Is.False,
+                    "White must not allow the independently confirmed black open-four win");
+            }
+            else if (fixture == "fake")
+            {
+                Assert.That(RealThree(board.CopyCells(), 112, Stone.Black), Is.False);
+                Assert.That(result.Source, Is.Not.EqualTo(TimedMoveSource.TacticalDefense));
+                Assert.That(Reference(result.NextBoard.CopyCells(), Stone.Black, Stone.Black, 3), Is.False);
+            }
+            else if (fixture == "counter")
+            {
+                Assert.That(result.Verdict, Is.EqualTo(MoveVerdict.Win), "Immediate counterattack before direct defense");
+            }
+            else if (fixture == "counterFour")
+            {
+                Assert.That(result.Source, Is.EqualTo(TimedMoveSource.VcfWin));
+                Assert.That(Reference(result.NextBoard.CopyCells(), Stone.Black, Stone.White, 2), Is.True,
+                    "White open four wins before black can complete the slower threat");
+                Assert.That(result.Move, Is.Not.EqualTo(109).And.Not.EqualTo(113));
+            }
+            else
+            {
+                Assert.That(RenjuRules.ClassifyMove(board, 110, Stone.White), Is.EqualTo(MoveVerdict.Legal),
+                    "One empty cell between stones is legal for white first move");
+                var fallbackAi = new GomokuAI();
+                fallbackAi.TimedCheckpoint = (phase, depth, budget) => { if (phase == "Fallback") budget.SetSectionDeadline(0); };
+                var fallback = fallbackAi.FindTimedMove(board);
+                Assert.That(fallback.Source, Is.EqualTo(TimedMoveSource.Fallback));
+                Assert.That(fallback.Move, Is.Zero);
+                Assert.That(fallback.CompletedDepth, Is.Zero);
+                TestContext.WriteLine($"OPENING interrupted move={fallback.Move} source={fallback.Source} depth={fallback.CompletedDepth} stop={fallbackAi.TimedStopReason}");
+            }
+        }
+
+
+        // 새 확인 경로의 취소와 미완료 및 준비 후 전체 한도 회귀
+        [TestCase("cancel")]
+        [TestCase("exception")]
+        [TestCase("unprepared")]
+        [TestCase("limit")]
+        public void ShortThreatInterruptionPreservesSource(string point)
+        {
+            // 합성 열린 삼과 실제 방어 준비, VCF/VCT 구간은 결정적으로 종료
+            var board = GomokuAITests.Position("5,7 6,7 7,7", "10,10 11,10", Stone.White);
+            using var cancel = new CancellationTokenSource();
+            var ai = new GomokuAI();
+            ai.TimedCheckpoint = (phase, depth, budget) =>
+            {
+                if (phase == "VcfStart" || phase == "VctStart")
+                {
+                    budget.SetSectionDeadline(0);
+                }
+
+                if (phase == "ShortThreat" && point == "cancel")
+                {
+                    cancel.Cancel();
+                }
+
+                if (phase == "ShortThreat" && point == "exception")
+                {
+                    throw new InvalidOperationException("Injected short proof failure");
+                }
+
+                if (phase == "ShortDefenseStart" && point == "unprepared")
+                {
+                    budget.SetSectionDeadline(0);
+                }
+
+                if (phase == "ShortDefensePrepared" && point == "limit")
+                {
+                    budget.SetSectionDeadline(0);
+                }
+            };
+            GomokuAITests.AssertUnchanged(board, () =>
+            {
+                var result = ai.FindTimedMove(board, cancel.Token);
+                Assert.That(result.Status, Is.EqualTo(point == "cancel" ? SearchStatus.Cancelled
+                    : point == "exception" ? SearchStatus.Error : point == "unprepared" ? SearchStatus.Unresolved : SearchStatus.Completed));
+
+                if (point == "limit")
+                {
+                    Assert.That(result.Source, Is.EqualTo(TimedMoveSource.TacticalDefense));
+                    Assert.That(result.CompletedDepth, Is.Zero);
+                    Assert.That(Reference(result.NextBoard.CopyCells(), Stone.Black, Stone.Black, 3), Is.False);
+                }
+                else
+                {
+                    Assert.That(result.Move, Is.EqualTo(-1));
+                    Assert.That(result.NextBoard, Is.Null);
+                }
+            });
+        }
+
+
         // 백의 교차 열린 삼은 합법이며 흑의 같은 교차 삼은 금수
         [TestCase(Stone.White)]
         [TestCase(Stone.Black)]

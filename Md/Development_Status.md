@@ -2,7 +2,7 @@
 
 - 기준일: 2026-12-05
 - 개발 기준: 루트 `AGENTS.md`, 알고리즘 설계서 14장 구현 순서, C# 코딩 규칙 및 Unity 설계 규칙
-- 현재 범위: 1단계 로컬 2인 대국, 2단계 패턴 참조 분류·평가, 3단계 후보 생성·기본 Negamax, 4단계 Alpha-Beta·탐색 정렬, 5단계 착수·복원 증분 캐시와 LUT, 6단계 Zobrist 해시와 TT, 7단계 반복 심화·시간 제한·취소와 AI 턴 연결, 8단계 VCF 공격·방어, 9단계 VCT 공격·방어와 전술 확장 (검증 진행 중)
+- 현재 범위: 1단계 로컬 2인 대국, 2단계 패턴 참조 분류·평가, 3단계 후보 생성·기본 Negamax, 4단계 Alpha-Beta·탐색 정렬, 5단계 착수·복원 증분 캐시와 LUT, 6단계 Zobrist 해시와 TT, 7단계 반복 심화·시간 제한·취소와 AI 턴 연결, 8단계 VCF 공격·방어, 9단계 VCT 공격·방어와 전술 확장 (이번 판단 보완 필수 회귀 통과)
 - AI 착수 탐색: 기존 고정 깊이 API 보존, TT OFF 반복 심화와 VCF·VCT 공격·방어 및 제한 전술 확장, 사람 흑·AI 백 화면 연결 구현. 강함 측정은 미수행
 
 AI 활용 이력은 [AI 사용 기록](Development_Records/AI_Usage_Log.md) 한 파일에 게임 기능 구현·수정 작업의 지시 대화와 AI 작업 내용을 문장으로 요약한다. 현재 문서는 구현·검증 범위를 관리한다. 검증 자료 보관용 폴더는 별도로 만들지 않는다.
@@ -342,4 +342,70 @@ git status --short
 - `GomokuAI.cs`: 기본수 확보 후 같은 전체 1,800/2,000ms 예산·시계·토큰·작업량·누적 노드를 공유한다. VCF+VCT는 진입 시점부터 300/500ms 하위 마감을 사용한다. 확정 보드까지 준비된 결과만 VctWin/VctDefense로 공개한다. 고정 깊이 API와 TT OFF 시간 제한 경로를 유지한다.
 - `TacticalExtension.cs`: depth 0의 기존 평가를 먼저 확보하고, 필수 방어는 전수 합법수, 공격은 실제 사·열린 삼만 확장한다. 잎당 +2 ply, 절대 64 ply·남은 빈칸, 턴 전체 자식 128개·100ms를 공유한다. 모든 확장 값은 휴리스틱 범위로 제한하고, 전용 한도에서만 기존 평가로 복귀한다. 규칙 Unknown·전체 한도·취소는 반복 중단으로 전파한다.
 
-검증 결과와 세 모드 측정은 실행 종료 후 아래에 갱신한다. 필수 검증이 끝나기 전까지 9단계 완료로 표시하지 않는다.
+이 절은 기존 9단계 구현 당시의 기록이다. 이번 판단 보완의 재현 조건과 실제 실행 결과는 다음 절을 따른다.
+
+## 9단계 백 열린 삼 대응 판단 보완 (2026-12-05)
+
+기준은 GitHub 읽기 전용 조회 git ls-remote origin refs/heads/main으로 확인한 최신 main과 같은 HEAD 8d5f79441863998be270fde24b132d3c66479f13이다. 루트 AGENTS.md와 관련 설계·코딩 규칙을 적용했다. 이번 변경은 9단계 판단 보완이며 머신러닝과 10단계 PVS·Killer·History는 구현하지 않았다. 기능 기록은 [백 열린 삼 대응 판단 보완](Development_Records/AI_Usage_Log.md#백-열린-삼-대응-판단-보완-2026-12-05)을 따른다.
+
+### 재현 국면과 확인된 원인
+
+기보가 제공되지 않아 모두 **합성 국면**이다. 현우님 실전 판의 재현이나 실전 대국 이력의 합법성을 확인한 결과가 아니다. 좌표는 0-based, 나머지는 빈 칸, 모두 백 착수 직전이다. 전체 225칸·후보·실제 선택·출처·완료 깊이·중단 이유는 XML의 WHITE 출력에 남겼다.
+
+- real: 흑 (5,7),(6,7),(7,7), 백 (10,10),(11,10). 수정 전에도 일반 깊이 3에서 방어했다.
+- busy: 위 흑 삼에 흑 (2,2),(3,3),(11,3),(12,4) 추가, 백 (9,9),(10,10),(5,3),(3,5),(10,2),(2,10). 기본 최대 깊이 16에서 수정 전 실제 실패를 재현했다.
+- horizon: busy와 같은 보드·2초 예산, 최대 일반 깊이만 1로 제한해 깊은 완료 반복에 의존하지 않는 회귀를 고정했다.
+- fake: 흑 (5,7),(6,7),(7,7), 백 (3,7),(9,7). 독립 합법 연장 열거에서 진짜 열린 삼이 아니다.
+- counter: 같은 흑 삼과 백 (0,10),(1,10),(2,10),(3,10). 백의 즉시 승리를 직접 방어보다 먼저 선택한다.
+- counterFour: 같은 흑 삼과 백 (5,10),(6,10),(7,10). 백의 열린 사 반격이 더 먼저 이김을 다음 차례부터 2 ply의 전수 응수로 확인했다.
+- opening: 흑 (7,7) 한 수, 백 첫 수. (5,7)은 한 칸을 띄운 합법수다. 정상 선택 (5,5)는 Iterative/깊이 3이고 MaximumTime으로 종료했다. 별도 결정적 마감 주입의 첫 합법수 (0,0)/Fallback/깊이 0/Interrupted와 구분하며, 주입을 실제 2초 시간 초과로 보고하지 않는다.
+
+독립 참조는 byte 배열과 ReferenceRenjuRules로 합법 연장 및 실제 교대 응수를 전수 재생하며 구현측 LUT·후보·ThreatSearch를 정답으로 호출하지 않는다. real/busy/horizon에서는 백의 3 ply 내 더 빠른 위협 승리가 없고 (4,7)의 합법 방어가 존재함을 별도로 확인한다. 잘못 선택한 뒤 흑은 열린 사를 만들고 백의 모든 합법 응수 뒤 승리한다.
+
+수정 전 Unity busy의 선택은 **(4,4), Iterative, 완료 깊이 2, MaximumTime**이었다. (4,7)·(8,7)은 후보에서 탈락하지 않았고 삼 판정도 독립 참조와 일치했다. VCF와 VCT는 각각 Aborted:SectionTime, 확장은 128자식 소진 후 ExtensionLimit이었다. 확장 시간은 약 10ms로 100ms 시간 상한 소진이 아니었다. 얕은 일반 탐색이 백의 느린 반격을 선택하고 흑의 다음 열린 사를 놓친 경로가 확인됐으므로 후보 제한·금수·평가 가중치나 확장 상한을 바꾸지 않았다. 수정 전 .NET 10에서는 기본 깊이 3까지 완료해 방어했고, 깊이 1을 고정한 horizon은 실패했다. 이를 Unity 기본 설정 실패와 구분한다.
+
+### 반영한 판단 계약
+
+GomokuAI는 VCT ON 시간 제한 경로에서 기본수와 완료 반복 선택의 실제 다음 보드에 기존 VCF 증명기의 최대 3 ply 전수 응수를 적용한다. 확장 128자식 한도와 별개로 같은 전체 시간·토큰·작업량·누적 노드를 공유한다. 짧은 강제 패배가 확인된 기본수는 전수 합법 후보를 전술 순서로 검사해 실제 착수 후 완료된 NotProven 수로 바꾼다. 확인된 패배를 허용하는 반복 선택은 기존 방어를 덮어쓰지 않는다.
+
+짧은 방어 출처 TacticalDefense는 일반 완료 깊이·점수 0이며 전체 VCT 방어 완료나 일반 안전을 뜻하지 않는다. 방어 확정 전 중단은 알려진 패배 기본수로 되돌아가지 않고 Unresolved다. 확정 후 중단은 준비된 방어를 보존하며 취소와 예외는 착수를 폐기한다. VCT OFF·고정 깊이·TT 정책·규칙·후보 생성·전술 확장 상한은 유지했다. 긴 VCT 강제승 전부에 대한 안전 보장은 아니다.
+
+### 같은 2초 조건의 수정 전후
+
+AMD Ryzen 7 9800X3D 8C/16T, Windows 11 Pro 10.0.26300 x64, Unity 6000.3.23f1 Editor Mono, 동일 검증용 프로젝트의 batchmode Edit Mode다. target=1800ms / maximum=2000ms / maxDepth=16(horizon만 1) / maxNodes=maxChecks=long.MaxValue / 고정 좌표·난수 없음 / Selective·AlphaBeta·Tactical·TT OFF / VCF·VCT·전술 확장 ON이다. CPU·OS 원본은 Logs/WhiteThreeCpu.json·Logs/WhiteThreeMachine.json이다.
+
+아래는 수정 전 1회와 최종 소스 관련 검사 1회의 기록이다. ms는 FindTimedMove를 둘러싼 입력 불변 검사까지 포함한 측정이며 AI 본체만의 응답 시간이나 엄격한 2초 보장이 아니다. 표본 수로 성능 향상·P95·강함을 주장하지 않는다. 반복 실행의 완료 깊이는 달라질 수 있으며 중간 ON 첫 실행의 busy는 TacticalDefense/0, 전체 검사에서는 Iterative/3으로 같은 방어를 골랐다.
+
+| 합성 입력 | 수정 전 수 / 출처 / 완료 깊이 / 중단 | ms | 최종 수 / 출처 / 완료 깊이 / 중단 | ms |
+| --- | --- | ---: | --- | ---: |
+| real | (4,7) / Iterative / 3 / TargetTime | 1941.823 | (4,7) / Iterative / 3 / MaximumTime | 2139.427 |
+| busy | (4,4) / Iterative / 2 / MaximumTime | 2031.687 | (4,7) / TacticalDefense / 0 / MaximumTime | 2031.374 |
+| horizon | (4,4) / Iterative / 1 / DepthLimit | 574.120 | (4,7) / TacticalDefense / 0 / DepthLimit | 622.871 |
+| fake | (4,7) / Iterative / 3 / MaximumTime | 2050.681 | (4,7) / Iterative / 3 / MaximumTime | 2031.086 |
+| counter | (4,10) / VcfWin / 0 / VcfWin | 30.610 | (4,10) / VcfWin / 0 / VcfWin | 30.032 |
+| opening | (5,5) / Iterative / 3 / MaximumTime | 2031.774 | (5,5) / Iterative / 3 / MaximumTime | 2032.181 |
+
+원본은 Logs/WhiteThreeUnityBefore.xml·Logs/WhiteThreeUnityBeforeRetry.log 및 Logs/WhiteThreeFinalEditMode.xml·Logs/WhiteThreeFinalEditMode.log다. 첫 수정 후 비교 6건도 Logs/WhiteThreeUnityAfterFirst.xml에 보존했다. busy/horizon의 수정 전 실패는 의도한 재현 결과이며 수정 후 독립 참조의 흑 3 ply 강제승은 모두 제거됐다.
+
+### 실제 수행한 검증
+
+| 검사 | 실제 결과 | 원본 |
+| --- | --- | --- |
+| Unity 컴파일·Edit Mode 전체 | 172 통과, 실패·스킵 0. 기존 렌주·참조 탐색·TT 정책·증분 캐시·해시·복원·취소·VCF/VCT 및 두 기존 측정 테스트 포함 | Logs/WhiteThreeEditMode.xml·Logs/WhiteThreeEditMode.log |
+| 깊이 3을 이름 있는 상수로 바꾼 최종 소스의 관련 Edit Mode 재검사 | 11 통과, 실패·스킵 0. 열린 삼 7국면과 취소·예외·방어 미확정 중단·확정 후 중단 4경로 | Logs/WhiteThreeFinalEditMode.xml·Logs/WhiteThreeFinalEditMode.log |
+| 최종 Unity Play Mode 전체 | 15 통과, 실패·스킵 0. 기존 AI 턴·재시도·새 게임·씬 종료·지연 결과·종료 입력 차단과 새 TacticalDefense 실제 씬 적용 | Logs/WhiteThreePlayMode.xml·Logs/WhiteThreePlayMode.log |
+| .NET 10 Release 보조 검사 | 중간 소스 165 통과(ThreeModeBenchmark 제외), 최종 기능 11 통과. Unity 결과와 구분 | Logs/WhiteThreeRegressionFirst.log·Logs/WhiteThreeFinalDotNet.log |
+| 원본/검증 복사본·변경 범위 | 스크립트·asmdef·meta SHA-256 불일치 0, 신규 에셋 없음, git diff --check 통과 | Logs/WhiteThreeSourceHashes.json |
+
+최초 .NET 테스트 작성 중 지원하지 않는 Is.AnyOf 문법으로 컴파일 실패했고 기존 NUnit 문법으로 수정했다. 최초 제한 환경 Unity 시작은 라이선스 초기화 실패로 검사하지 못했고 검증 복사본만 정상 권한에서 재실행했다. 최초 로그는 Logs/WhiteThreeUnityBefore.log, 실제 수정 전 재현은 BeforeRetry 로그와 Before XML이다. 새 검증 자료 폴더는 만들지 않았고 기존 Logs에 원본을 남겼다. Library/WhiteThreeUnity와 Library/WhiteThreeChecks는 실행에 필요한 생성 프로젝트다.
+
+재현은 저장소 루트에서 소스를 Library/WhiteThreeUnity의 Assets·Packages·ProjectSettings에 동기화한 뒤 아래 Unity 명령을 순차 실행한다. 사용자 원본 에디터와 별개인 검증 복사본이다.
+
+~~~powershell
+$taskUnity = 'C:/Program Files/Unity/Hub/Editor/6000.3.23f1/Editor/Unity.exe'
+& $taskUnity -batchmode -nographics -projectPath "$PWD/Library/WhiteThreeUnity" -runTests -testPlatform EditMode -assemblyNames EliteGomoku.EditModeTests -testResults "$PWD/Logs/WhiteThreeEditMode.xml" -logFile "$PWD/Logs/WhiteThreeEditMode.log"
+& $taskUnity -batchmode -projectPath "$PWD/Library/WhiteThreeUnity" -runTests -testPlatform PlayMode -assemblyNames EliteGomoku.PlayModeTests -testResults "$PWD/Logs/WhiteThreePlayMode.xml" -logFile "$PWD/Logs/WhiteThreePlayMode.log"
+git diff --check
+~~~
+
+이번 9단계 보완의 위 필수 회귀는 통과했다. **필수 검증을 통과한 뒤에만 10단계로 넘어갈 수 있으며**, 이번 요청에서는 10단계에 진입하지 않았다. 실제 기보 재현·수동 사람 대국·Release 플레이어·100문제 해결률·승률·P95 검증은 미실행이다. 커밋·푸시는 하지 않았다.
