@@ -9,10 +9,14 @@ namespace EliteGomoku
         private const int HistoryLimit = 32767;
         private readonly int[,] killers = new int[GomokuAI.MaxDepth + 1, 2];
         private readonly int[,] history = new int[2, GomokuBoard.CellCount];
-        private readonly bool[,] quiet = new bool[GomokuAI.MaxDepth + 1, GomokuBoard.CellCount];
+        private readonly uint[,] quiet = new uint[GomokuAI.MaxDepth + 1, GomokuBoard.CellCount];
+        private readonly uint[] generations = new uint[GomokuAI.MaxDepth + 1];
         internal long KillerUses { get; private set; }
         internal long HistoryUses { get; private set; }
         internal long Updates { get; private set; }
+        internal long OrderedCandidates { get; private set; }
+        internal long QuietCandidates { get; private set; }
+        internal long Promotions { get; private set; }
 
         // 호출 시작 시 두 Killer 슬롯의 빈 좌표 초기화
         internal SearchHeuristics()
@@ -25,18 +29,27 @@ namespace EliteGomoku
         }
 
 
-        // 기존 전술 정렬 점수를 착수 좌표별 조용한 수 분류로 보관
+        // 기존 전술 정렬 점수를 좌표별 세대 번호로 보관
         internal void CaptureQuiet(int ply, int[] moves, int[] scores, int count, int threshold)
         {
-            // 같은 ply의 이전 형제 분류 제거 후 확정 후보만 등록
-            for (int move = 0; move < GomokuBoard.CellCount; move++)
+            // 세대 번호로 이전 형제 분류 무효화하며 넘칠 때 해당 행만 초기화
+            uint generation = unchecked(generations[ply] + 1);
+
+            if (generation == 0)
             {
-                quiet[ply, move] = false;
+                for (int move = 0; move < GomokuBoard.CellCount; move++)
+                {
+                    quiet[ply, move] = 0;
+                }
+
+                generation = 1;
             }
+
+            generations[ply] = generation;
 
             for (int i = 0; i < count; i++)
             {
-                quiet[ply, moves[i]] = scores[i] < threshold;
+                quiet[ply, moves[i]] = scores[i] < threshold ? generation : 0;
             }
         }
 
@@ -44,6 +57,8 @@ namespace EliteGomoku
         // 전술 및 승인 힌트 슬롯을 고정한 안정 삽입 정렬
         internal void Order(int ply, Stone color, int[] moves, int count, int ttHint, int rootHint)
         {
+            OrderedCandidates += count;
+
             // 힌트도 조용한 컷오프 기록에서는 원래 전술 분류 유지
             for (int i = 0; i < count; i++)
             {
@@ -54,6 +69,7 @@ namespace EliteGomoku
                     continue;
                 }
 
+                QuietCandidates++;
                 int rank = Rank(ply, move);
                 KillerUses += rank > 0 ? 1 : 0;
                 HistoryUses += history[(int)color - 1, move] > 0 ? 1 : 0;
@@ -81,6 +97,11 @@ namespace EliteGomoku
                     slot = previous;
                 }
 
+                if (slot != i)
+                {
+                    Promotions++;
+                }
+
                 moves[slot] = move;
             }
         }
@@ -89,7 +110,7 @@ namespace EliteGomoku
         // 정상 beta 컷오프의 조용한 수만 최신 Killer와 포화 History에 반영
         internal void Record(int ply, Stone color, int move, int depth)
         {
-            if (!quiet[ply, move])
+            if (!IsQuiet(ply, move))
             {
                 return;
             }
@@ -109,7 +130,14 @@ namespace EliteGomoku
         // 전술 및 힌트를 제외한 정렬 가능 좌표 확인
         private bool CanOrder(int ply, int move, int ttHint, int rootHint)
         {
-            return quiet[ply, move] && move != ttHint && move != rootHint;
+            return IsQuiet(ply, move) && move != ttHint && move != rootHint;
+        }
+
+
+        // 해당 ply의 마지막 후보 준비에서 등록된 조용한 수만 인정
+        private bool IsQuiet(int ply, int move)
+        {
+            return generations[ply] != 0 && quiet[ply, move] == generations[ply];
         }
 
 

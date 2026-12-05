@@ -1,6 +1,7 @@
 # 오목 개발 현황
 
 - 기준일: 2026-12-05
+- 최신 10단계 검증: [성능 재검증](#10단계-성능-재검증-2026-12-05) — 정확성 통과, 성능 미승인, 기본 옵션 OFF 유지
 - 개발 기준: 루트 `AGENTS.md`, 알고리즘 설계서 14장 구현 순서, C# 코딩 규칙 및 Unity 설계 규칙
 - 현재 범위: 1단계 로컬 2인 대국, 2단계 패턴 참조 분류·평가, 3단계 후보 생성·기본 Negamax, 4단계 Alpha-Beta·탐색 정렬, 5단계 착수·복원 증분 캐시와 LUT, 6단계 Zobrist 해시와 TT, 7단계 반복 심화·시간 제한·취소와 AI 턴 연결, 8단계 VCF 공격·방어, 9단계 VCT 공격·방어와 전술 확장 (이번 판단 보완 필수 회귀 통과)
 - AI 착수 탐색: 기존 고정 깊이 API 보존, TT OFF 반복 심화와 VCF·VCT 공격·방어 및 제한 전술 확장, 사람 흑·AI 백 화면 연결 구현. 강함 측정은 미수행
@@ -534,3 +535,173 @@ git status --short
 정확성 및 자동 Unity Edit/Play Mode 필수 회귀는 위 범위에서 통과했다. **같은 깊이 비용 감소와 같은 2초 완료 깊이 향상을 확인하지 못했으므로 설계서 14장의 성능 승인 조건을 충족한 10단계 완료로 표시하지 않는다.** 구현 옵션은 기본 OFF로 유지한다. 11단계는 시작하지 않았다.
 
 미실행: Release 플레이어 빌드·배포, 수동 입력·장치 대국, 사람·외부 엔진 상대 강함·승률, P95·엄격한 2초 실시간 보장. 이번 시간 상한은 기존 협력적 중단이며 실제 반환 시간에는 소폭 초과가 있다. 관리 할당량·NPS의 별도 최적화 실험도 수행하지 않았다. 백 첫 응수 H8→I8 패치는 시작 로컬 소스에 없으므로 해당 패치 전용 회귀는 적용 대상이 아니며 새로 구현하지 않았다. 남은 문제는 최적화의 실측 효과 부족이며 규칙·평가·후보·전술 정책 변경으로 이 결과를 덮지 않았다. 커밋·푸시·PR은 수행하지 않았다.
+
+## 10단계 성능 재검증 (2026-12-05)
+
+**판정: 10단계 성능 미승인.** 정확성은 유지됐으나 같은 깊이 비용 감소와 같은 2초 조건 완료 깊이 향상을 함께 재현한 모드는 없다. 실제 대국의 두 옵션 OFF·전술 확장 ON은 그대로이며 11단계는 시작하지 않았다.
+
+### 기준 SHA와 변경 범위
+
+- 시작 HEAD와 로컬 `origin/main`, `git ls-remote origin refs/heads/main`으로 확인한 원격 main은 모두 `dfaef8a46385df6d0e38d44c43000102f1570d18`이다. 직전 검토 `dfaef8a` 이후 탐색 코드·테스트 차이는 없었고 시작 작업 트리는 깨끗했다. 최초 제한 환경의 원격 DNS 오류 후 읽기 전용 재조회는 성공했다.
+- 이번 수정은 기존 `Assets/Tests/EditMode/GomokuSearchOptimizationTests.cs`의 벤치마크와 이 문서의 검증 기록뿐이다. 게임 코드·기본 옵션·렌주 규칙·평가·후보·전술·씬·UI·프로젝트 설정·패키지는 수정하지 않았다. 커밋·푸시·PR도 하지 않았다.
+- 기존 깊이 2·5회 결과는 앞 절의 과거 기록으로 보존하며 이번 표에 합산하지 않았다. 게임 기능 변경이 아니므로 AI 활용 기록은 추가하지 않았다. 기존 기능 설명은 [선택적 PVS·Killer·History](Development_Records/AI_Usage_Log.md#선택적-pvskillerhistory-2026-12-05)를 따른다.
+
+### 재현 조건과 원본 선택
+
+같은 AMD Ryzen 7 9800X3D 8C/16T, Windows NT 10.0.26300 x64, Unity 6000.3.23f1 (09d2ecc7fb28) Editor Mono와 기존 `Library/WhiteThreeUnity` 실행 복사본을 사용했다. Release 플레이어 수치가 아니다. 이번 작업의 Unity 검증은 순차 실행했고 측정과 병렬인 별도 보조 테스트를 실행하지 않았다. 환경은 `Logs/StageTenRecheckEnvironment.json`, 첫/최종 소스 대조는 `Logs/StageTenRecheckSourceHashes.json`·`Logs/StageTenRecheckFinalSourceHashes.json`이다. Assets·Packages는 원본과 바이트가 같고 ProjectSettings의 유일한 차이는 CRLF/LF 줄바꿈이며 정규화한 본문은 같다.
+
+국면은 기존 입력 그대로이며 좌표는 0-based다. 전체 225칸과 차례는 각 XML의 INPUT에 있다. 난수는 사용하지 않는다.
+
+- quiet: 흑 (7,7),(6,6),(9,8),(4,9), 백 (8,7),(8,6),(5,8),(10,9). 같은 보드의 백·흑 차례를 각각 측정했다.
+- busy/horizon: 흑 (5,7),(6,7),(7,7),(2,2),(3,3),(11,3),(12,4), 백 (9,9),(10,10),(5,3),(3,5),(10,2),(2,10), 백 차례. 두 입력의 차이는 시간 제한 경로의 최대 일반 깊이뿐이다.
+
+모든 네 모드 비교는 Selective·AlphaBeta·Tactical 정렬·TT OFF·전술 확장 OFF다. 고정 깊이는 VCF/VCT 없이 깊이 3으로 실행했다. 시간 제한 비교는 기존 VCF·VCT ON, target=1800ms / maximum=2000ms, maxDepth=16(horizon만 1), maxNodes=maxChecks=long.MaxValue를 유지했다. 고정 깊이는 시간 제한 호출이 아니므로 2000ms를 넘는 깊이 4 시간과 2초 응답 시간을 섞지 않는다.
+
+각 국면·깊이·실행 종류에서 모드별 준비 1회(run=-1) 후 10회(run=0~9)를 측정했다. 준비 순서는 0,1,2,3이고 측정 순서는 1,2,3,0 → 2,3,0,1 → 3,0,1,2 → 0,1,2,3으로 한 칸씩 회전했다. 실제 대국 설정도 별도로 준비 1회·측정 10회다. Stopwatch는 탐색 호출만 감쌌으며 합법성 재검사·독립 착수 가치 재계산·로그 출력은 타이머 밖이다. 중앙값은 정렬한 10개의 가운데 두 값의 평균이며 준비 표본은 제외했다.
+
+첫 전체 실행의 깊이 3에서 quiet 흑은 둘 다 ON에 사용량이 있었지만 Killer·History 단독 모드는 둘 다 0이었다. 합계가 아닌 각 활성 모드 중 사용량 0 여부를 검사하도록 추가 조건을 보강하고 quiet 흑을 깊이 3·4·시간 제한·실제 설정까지 통째로 다시 실행했다. 최종 표는 첫 XML의 fixture 0~2와 최종 흑 XML의 fixture 3만 사용한다. 첫 XML의 fixture 3 전체는 제외했다. 이는 탐색·게임 코드 변경이 아닌 추가 깊이 측정 조건 변경이며 첫/최종 테스트 소스 해시는 별도 원본에 남겼다. quiet 백은 두 활성 모드에서 이미 사용됐으므로 깊이 4 조건에 해당하지 않았다.
+
+최종 집계 원본은 `Logs/StageTenRecheckEditMode.xml`·`.log`(전체 회귀 및 fixture 0~2), `Logs/StageTenRecheckBlackFinal.xml`·`.log`(최종 fixture 3), `Logs/StageTenRecheckPlayMode.xml`·`.log`다. 초기 흑 필터에서 괄호를 이스케이프하지 않아 선택 0건이었던 `StageTenRecheckBlackDepthFour.xml`은 실행 통과나 측정 표본으로 사용하지 않았다. 최종 흑 실행은 실제 1건을 선택해 통과했다.
+
+### 고정 깊이 비교
+
+각 행은 준비 제외 10회다. ms·노드는 중앙값 (최대값), 재탐색·Killer·History는 실행별 횟수다. `n×10`은 run 0~9 모두 같은 n이며 배열은 그 순서의 실제 값이다. Killer·History 사용은 정렬 가능한 후보에서 양수 우선순위를 읽은 횟수로, 갱신 횟수나 실제 좌표 이동 횟수가 아니다.
+
+| 국면 | 깊이 | 모드 | ms 중앙값 (최대) | 노드 중앙값 (최대) | PVS 재탐색 | Killer 사용 | History 사용 |
+| --- | ---: | --- | ---: | ---: | --- | --- | --- |
+| quiet 백 | 3 | 전부 OFF | 1560.731 (1766.288) | 1321 (1321) | 0×10 | 0×10 | 0×10 |
+| quiet 백 | 3 | PVS만 ON | 2000.965 (2190.157) | 1547 (1547) | 12×10 | 0×10 | 0×10 |
+| quiet 백 | 3 | Killer·History만 ON | 1563.508 (1769.507) | 1321 (1321) | 0×10 | 67×10 | 67×10 |
+| quiet 백 | 3 | 둘 다 ON | 1998.122 (2199.445) | 1547 (1547) | 12×10 | 104×10 | 104×10 |
+| busy 백 | 3 | 전부 OFF | 1115.245 (1315.566) | 1228 (1228) | 0×10 | 0×10 | 0×10 |
+| busy 백 | 3 | PVS만 ON | 1121.465 (1305.932) | 1231 (1231) | 5×10 | 0×10 | 0×10 |
+| busy 백 | 3 | Killer·History만 ON | 1118.068 (1344.106) | 1228 (1228) | 0×10 | 0×10 | 0×10 |
+| busy 백 | 3 | 둘 다 ON | 1116.495 (1148.526) | 1231 (1231) | 5×10 | 0×10 | 0×10 |
+| horizon 백 | 3 | 전부 OFF | 1120.591 (1343.474) | 1228 (1228) | 0×10 | 0×10 | 0×10 |
+| horizon 백 | 3 | PVS만 ON | 1124.702 (1314.140) | 1231 (1231) | 5×10 | 0×10 | 0×10 |
+| horizon 백 | 3 | Killer·History만 ON | 1112.255 (1125.392) | 1228 (1228) | 0×10 | 0×10 | 0×10 |
+| horizon 백 | 3 | 둘 다 ON | 1133.046 (1350.065) | 1231 (1231) | 5×10 | 0×10 | 0×10 |
+| quiet 흑 | 3 | 전부 OFF | 975.926 (1176.396) | 1543 (1543) | 0×10 | 0×10 | 0×10 |
+| quiet 흑 | 3 | PVS만 ON | 1224.857 (1277.951) | 1563 (1563) | 13×10 | 0×10 | 0×10 |
+| quiet 흑 | 3 | Killer·History만 ON | 983.000 (1171.018) | 1543 (1543) | 0×10 | 0×10 | 0×10 |
+| quiet 흑 | 3 | 둘 다 ON | 1233.852 (1277.570) | 1563 (1563) | 13×10 | 16×10 | 16×10 |
+| quiet 흑 | 4 | 전부 OFF | 10557.740 (11227.521) | 5547 (5547) | 0×10 | 0×10 | 0×10 |
+| quiet 흑 | 4 | PVS만 ON | 12014.906 (13160.790) | 7040 (7040) | 50×10 | 0×10 | 0×10 |
+| quiet 흑 | 4 | Killer·History만 ON | 10177.832 (11235.521) | 5542 (5542) | 0×10 | 545×10 | 1268×10 |
+| quiet 흑 | 4 | 둘 다 ON | 11997.671 (13085.612) | 7041 (7041) | 50×10 | 608×10 | 2220×10 |
+
+quiet 흑 깊이 4의 Killer·History 단독은 매회 545/1268회 사용됐다. 중앙 시간은 3.60%, 노드는 5개(0.09%) 줄었지만 같은 run 번호의 시간 감소는 6/10회였고 최대 시간은 11227.521→11235.521ms로 소폭 늘었다. 따라서 전체 국면에서 일관된 비용 개선으로 확대 해석하지 않는다. busy/horizon 깊이 3은 단독·동시 활성 모두 실제 사용 0회라 이 국면에서 Killer·History 효과는 검증하지 못했다.
+
+### 시간 제한 네 모드 비교
+
+각 행은 준비 제외 10회다. I=Iterative, D=TacticalDefense, T=TargetTime, M=MaximumTime, L=DepthLimit이며 배열은 run 0~9 순서다. D의 깊이 0은 준비된 전술 방어를 반환했지만 일반 탐색의 완료 반복 결과로 교체하지 못했다는 뜻이며 일반 탐색 완료나 전체 안전 증명이 아니다. horizon은 최대 일반 깊이 1로 끝나므로 2초를 전부 사용한 표본이 아니다. 노드는 전술 탐색과 짧은 방어 확인까지 포함한 호출 전체 누적 수다.
+
+| 국면 | 모드 | ms 중앙값 (최대) | 노드 중앙값 (최대) | 완료 깊이 | 착수 출처 | 중단 사유 |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| quiet 백 | 전부 OFF | 2000.046 (2000.115) | 11428 (11625) | [3,2,3,2,3,2,2,2,3,2] | I×10 | [T,M,T,M,T,M,M,M,T,M] |
+| quiet 백 | PVS만 ON | 2000.052 (2000.069) | 11386 (11752) | 2×10 | I×10 | M×10 |
+| quiet 백 | Killer·History만 ON | 1994.392 (2000.073) | 11383.5 (11653) | [2,2,3,2,3,3,3,2,3,3] | I×10 | [M,M,T,M,T,T,T,M,T,T] |
+| quiet 백 | 둘 다 ON | 2000.053 (2000.101) | 11553 (11586) | [2,2,2,2,2,3,2,2,2,2] | I×10 | [M,M,M,M,M,T,M,M,M,M] |
+| busy 백 | 전부 OFF | 2000.057 (2001.909) | 9905 (10071) | 0×10 | D×10 | M×10 |
+| busy 백 | PVS만 ON | 2000.071 (2000.124) | 9984 (10114) | 0×10 | D×10 | M×10 |
+| busy 백 | Killer·History만 ON | 2000.057 (2000.088) | 9947 (10041) | 0×10 | D×10 | M×10 |
+| busy 백 | 둘 다 ON | 2000.053 (2000.389) | 10101.5 (10145) | 0×10 | D×10 | M×10 |
+| horizon 백 | 전부 OFF | 585.409 (596.751) | 8241.5 (8365) | 0×10 | D×10 | L×10 |
+| horizon 백 | PVS만 ON | 588.967 (600.200) | 8236.5 (8400) | 0×10 | D×10 | L×10 |
+| horizon 백 | Killer·History만 ON | 585.811 (594.180) | 8240 (8365) | 0×10 | D×10 | L×10 |
+| horizon 백 | 둘 다 ON | 587.692 (602.327) | 8290.5 (8369) | 0×10 | D×10 | L×10 |
+| quiet 흑 | 전부 OFF | 2000.057 (2000.117) | 12432 (12770) | 3×10 | I×10 | M×10 |
+| quiet 흑 | PVS만 ON | 2000.063 (2000.115) | 12338 (12604) | 3×10 | I×10 | M×10 |
+| quiet 흑 | Killer·History만 ON | 2000.064 (2000.128) | 12520.5 (12774) | 3×10 | I×10 | M×10 |
+| quiet 흑 | 둘 다 ON | 2000.057 (2000.120) | 12240 (12609) | 3×10 | I×10 | M×10 |
+
+다음 카운터는 반환한 완료 깊이만이 아니라 중단된 다음 반복을 포함한다. PVS 재탐색은 전체 창 재탐색 진입 시도 카운터이므로 중단된 재탐색도 포함할 수 있다.
+
+| 국면 | 모드 | 실행별 PVS 재탐색 | 실행별 Killer 사용 | 실행별 History 사용 |
+| --- | --- | --- | --- | --- |
+| quiet 백 | 전부 OFF | 0×10 | 0×10 | 0×10 |
+| quiet 백 | PVS만 ON | 9×10 | 0×10 | 0×10 |
+| quiet 백 | Killer·History만 ON | 0×10 | 0×10 | 0×10 |
+| quiet 백 | 둘 다 ON | 9×10 | 0×10 | 0×10 |
+| busy 백 | 전부 OFF | 0×10 | 0×10 | 0×10 |
+| busy 백 | PVS만 ON | 17×10 | 0×10 | 0×10 |
+| busy 백 | Killer·History만 ON | 0×10 | 0×10 | 0×10 |
+| busy 백 | 둘 다 ON | 17×10 | 0×10 | 0×10 |
+| horizon 백 | 전부 OFF | 0×10 | 0×10 | 0×10 |
+| horizon 백 | PVS만 ON | 4×10 | 0×10 | 0×10 |
+| horizon 백 | Killer·History만 ON | 0×10 | 0×10 | 0×10 |
+| horizon 백 | 둘 다 ON | 4×10 | 0×10 | 0×10 |
+| quiet 흑 | 전부 OFF | 0×10 | 0×10 | 0×10 |
+| quiet 흑 | PVS만 ON | [22,16,16,16,20,22,22,19,19,19] | 0×10 | 0×10 |
+| quiet 흑 | Killer·History만 ON | 0×10 | 0×10 | 0×10 |
+| quiet 흑 | 둘 다 ON | [19,20,19,19,22,21,21,16,18,18] | [19,19,19,19,19,19,19,18,19,19] | [20,20,20,20,20,20,20,19,20,20] |
+
+### 실제 대국 설정의 별도 기준
+
+두 옵션 OFF, 전술 확장 ON, VCF·VCT ON의 별도 모집단이다. 네 모드 A/B 표와 합산하지 않았고, 이 설정에서 최적화가 적용됐다고 해석하지 않는다. 모든 표본에서 PVS 재탐색·Killer·History 사용은 0이다. 준비 제외 각 10회다.
+
+| 국면 | ms 중앙값 (최대) | 노드 중앙값 (최대) | 완료 깊이 | 출처 | 중단 |
+| --- | ---: | ---: | --- | --- | --- |
+| quiet 백 | 2000.052 (2000.450) | 11572.5 (11774) | 2×10 | I×10 | M×10 |
+| busy 백 | 2000.053 (2000.128) | 10120 (10218) | 0×10 | D×10 | M×10 |
+| horizon 백 | 596.270 (600.883) | 8299 (8492) | 0×10 | D×10 | L×10 |
+| quiet 흑 | 2000.062 (2000.119) | 12438 (12771) | 3×10 | I×10 | M×10 |
+
+### 독립 정확성 및 기존 회귀 결과
+
+최종 집계 고정 깊이 220표본(준비 포함, 측정만 200표본) 모두 네 모드 완료 점수와 독립 재평가한 반환 착수 가치가 일치했다. 기존 `ScoreChosenMove`·`ReferenceScore`를 재사용해 같은 Selective 후보 정책을 독립 전수 재귀로 읽었으며 PVS·Killer·History·TT·좁은 창 컷오프를 사용하지 않았다. 동일 국면·깊이·반환 좌표의 참조값만 1회 계산해 재사용했고 각 실행의 점수·실제 값 비교는 모두 수행했다. 탐색 측정의 캐시는 공유하지 않았다. 좌표 일치를 강제하지 않아 실제 값이 같은 다른 수는 동점으로 허용한다. 이번에는 각 조건에서 반환 좌표도 같았다. 원본은 XML의 VALUE/VALIDATED 및 `Logs/StageTenRecheckValues.log`다.
+
+| 국면 | 깊이 | 네 모드 완료 점수 | 독립 실제 값 | 반환 좌표 (0-based) | 불일치 |
+| --- | ---: | ---: | ---: | --- | ---: |
+| quiet 백 | 3 | 74 | 74 | (8,8) | 0 |
+| busy 백 | 3 | -40 | -40 | (4,7) | 0 |
+| horizon 백 | 3 | -40 | -40 | (4,7) | 0 |
+| quiet 흑 | 3 | 66 | 66 | (8,8) | 0 |
+| quiet 흑 | 4 | 18 | 18 | (8,8) | 0 |
+
+기존 독립 FullReference/Selective 정답 회귀 384조합(시드 4107~4109·흑백·깊이 1~4·네 모드·TT OFF/ON)도 통과했다. 아래 전체 실행은 첫 측정 조건의 테스트 소스이며, 이후 변경은 벤치마크의 모드별 깊이 4 추가 조건뿐이다. 최종 테스트 소스는 흑 단독 추가 실행에서 다시 Unity 컴파일 및 실행했다. 게임 코드와 나머지 정확성·전술·Play Mode 테스트 소스는 두 실행 사이에 같았다.
+
+| 검사 | 이번 실행 결과 | 원본 |
+| --- | --- | --- |
+| Unity Edit Mode 전체 | 200 통과, 실패·스킵 0 (기존 172 + 10단계 비벤치 회귀 24 + 벤치마크 4) | StageTenRecheckEditMode.xml·.log |
+| 최종 소스 quiet 흑 벤치마크 | 1 통과, 실패·스킵 0 (깊이 3·4, 시간 제한, 실제 설정) | StageTenRecheckBlackFinal.xml·.log |
+| Unity Play Mode 전체 | 15 통과, 실패·스킵 0 | StageTenRecheckPlayMode.xml·.log |
+| 규칙·독립 참조 | GomokuRulesTests 29 통과 | StageTenRecheckEditMode.xml |
+| 기본 탐색·평가·TT | GomokuAITests 28, PositionEvaluatorTests 35, ZobristAndTranspositionTableTests 23 통과 | 같은 XML |
+| 기존 전술·시간 제어 | GomokuVcfTests 17, GomokuVctAndExtensionTests 29, GomokuIterativeSearchTests 10 통과 | 같은 XML |
+| 최적화 정확성·복원 | GomokuSearchOptimizationTests 비벤치 24 통과. 독립 정답·창 경계·실제 재탐색·노드 제한·예산·취소·예외·해시·전체 캐시 복원·미완료 TT 저장 금지·후보 보호·상태 분리·합성 전술 회귀 포함 | 같은 XML |
+| 정적 검사 | git diff --check, 허용 파일 범위·참조 경로·UTF-8 BOM 없음 확인 | 최종 diff·파일 검사 |
+
+### 성능 판정과 남은 한계
+
+- Killer·History 단독은 quiet 흑 깊이 4에서 부분 비용 개선이 있었지만 2초 완료 깊이는 네 모드 모두 10/10회 깊이 3으로 같았다. quiet 백에서는 깊이 3 완료가 OFF 4/10→단독 6/10회(중앙 깊이 2→3)로 늘었으나 고정 깊이 3의 노드는 동일하고 시간은 0.18% 증가했다. 해당 시간 제한 호출의 사용 카운터도 모두 0이므로 이를 정렬 효과의 재현으로 승인하지 않는다.
+- PVS만/둘 다 ON은 quiet 백 깊이 3 중앙 시간 +28.21%/+28.02%, 노드 +17.11%이고 시간 제한 깊이 3 완료도 각각 0/10·1/10회로 OFF 4/10회보다 낮았다. quiet 흑 깊이 3·4에서도 비용이 증가했고 완료 깊이는 늘지 않았다. busy/horizon에서도 PVS는 노드 1228→1231로 증가했다.
+- Killer·History 단독의 busy 고정 깊이 시간은 0.25% 증가했고 horizon은 0.74% 감소했으나 두 국면의 사용 카운터는 0이고 노드도 같았다. 개선된 일부 수치와 악화된 조건을 함께 남기며 일관된 성능 향상으로 주장하지 않는다.
+- 정확성 불일치 0건이지만 두 성능 조건을 함께 충족하지 못했으므로 **10단계 성능 미승인**이다. 실제 대국 적용이나 게임 강함 향상을 보고하지 않는다. 실제 대국 기본값과 전술 확장 정책은 그대로이며 11단계는 시작하지 않았다.
+- 이번 네 모드 시간 제한 측정의 최대 반환 시간은 2001.909ms(국면 busy 백, 모드 전부 OFF, run 7)다. 기존 협력적 중단의 소폭 초과를 숨기지 않으며 엄격한 실시간 2000ms 보장으로 해석하지 않는다.
+- 미실행: quiet 백 깊이 4는 깊이 3에서 두 활성 모드 모두 실제 사용이 있어 추가 실행 조건에 해당하지 않았다. Release 플레이어·배포·수동 장치 대국·할당량·NPS·P95·강함/승률 평가는 이번 요청 범위 밖으로 실행하지 않았다. 과거 .NET 보조 검사는 이번에 반복하지 않았으며 이번 정확성 근거는 실제 Unity 실행이다. 요청된 자동 검증에서 도구 부재로 남은 항목은 없다.
+
+### 집계와 재실행
+
+준비 포함 최종 원시 표본은 `Logs/StageTenRecheckSamples.json` 440행(고정 깊이 220·시간 제한 176·실제 설정 44), 준비 제외는 400행이다. `Logs/StageTenRecheckSummary.json` 40행은 각 10표본의 중앙값·최대값과 실행별 깊이·출처·중단·카운터를 포함한다. 원시 JSON에는 각 실행의 시간·노드·착수·점수·요청/실제 옵션·VCF/VCT 사유·갱신 횟수도 있다. XML 원본·환경·소스 해시와 함께 기존 Logs 생성 경로에 남겼으며 별도 검증 보관 폴더는 만들지 않았다.
+
+~~~powershell
+$taskUnity = 'C:/Program Files/Unity/Hub/Editor/6000.3.23f1/Editor/Unity.exe'
+# 기존 Library/WhiteThreeUnity의 Assets·Packages·ProjectSettings를 원본과 대조·동기화
+function Invoke-StageTenUnity($taskMode, $taskResult, $taskLog, $taskFilter = '') {
+    $taskArgs = @('-batchmode', '-projectPath', ('"' + "$PWD/Library/WhiteThreeUnity" + '"'),
+        '-runTests', '-testPlatform', $taskMode, '-testResults', ('"' + "$PWD/Logs/$taskResult" + '"'),
+        '-logFile', ('"' + "$PWD/Logs/$taskLog" + '"'))
+    if ($taskMode -eq 'EditMode') { $taskArgs += '-nographics' }
+    if ($taskFilter) { $taskArgs += @('-testFilter', ('"' + $taskFilter + '"')) }
+    else { $taskArgs += @('-assemblyNames', "EliteGomoku.${taskMode}Tests") }
+    Start-Process -FilePath $taskUnity -ArgumentList $taskArgs -WindowStyle Hidden -Wait
+}
+Invoke-StageTenUnity EditMode StageTenRecheckEditMode.xml StageTenRecheckEditMode.log
+Invoke-StageTenUnity PlayMode StageTenRecheckPlayMode.xml StageTenRecheckPlayMode.log
+# 최종 소스의 전체 Edit Mode에도 흑 깊이 4가 포함됨. 아래는 이번 흑 교체 집계 재현용
+Invoke-StageTenUnity EditMode StageTenRecheckBlackFinal.xml StageTenRecheckBlackFinal.log 'FourModeBenchmark\(3\)'
+./Temp/StageTenRecheckSummary.ps1 -ResultPath Logs/StageTenRecheckEditMode.xml -AdditionalResultPath Logs/StageTenRecheckBlackFinal.xml
+git diff --check
+git status --short
+~~~

@@ -498,6 +498,12 @@ namespace EliteGomoku
                 ? "Negamax" : ordering != MoveOrdering.Tactical && killerHistory ? "MoveOrdering.None" : null;
             diagnostics.NullWindowSearches = 0;
             diagnostics.FullWindowResearches = 0;
+            diagnostics.ShallowPvsSkips = 0;
+            diagnostics.CandidatePreparations = 0;
+            diagnostics.PreparedNodeReuses = 0;
+            diagnostics.PreparedCounts = diagnostics.PvsApplied ? new int[MaxDepth + 1] : null;
+            diagnostics.PreparedKeys = diagnostics.PvsApplied ? new ulong[MaxDepth + 1] : null;
+            diagnostics.PreparedDepths = diagnostics.PvsApplied ? new int[MaxDepth + 1] : null;
             diagnostics.Heuristics = diagnostics.KillerHistoryApplied ? new SearchHeuristics() : null;
             diagnostics.Checkpoint = OptimizationCheckpoint;
         }
@@ -842,8 +848,29 @@ namespace EliteGomoku
                     : extension.Evaluate(board, ply, baseline, budget, token, ref nodes, maxNodes);
             }
 
-            MoveVerdict generation = CollectCandidates(board, buffers[ply], out int count, policy, ply == 0, budget);
-            RequireComplete(generation);
+            // 같은 착수 안에서 방금 완료한 시험 노드만 후보 준비 재사용
+            bool reusePrepared = isResearch && table == null && optimization?.PreparedCounts != null &&
+                optimization.PreparedCounts[ply] > 0 && optimization.PreparedKeys[ply] == board.ZobristKey &&
+                optimization.PreparedDepths[ply] == depth;
+            int count;
+
+            if (reusePrepared)
+            {
+                count = optimization.PreparedCounts[ply];
+                optimization.PreparedNodeReuses++;
+                optimization.Checkpoint?.Invoke("Prepared", board, budget);
+                Check(budget, token);
+            }
+            else
+            {
+                MoveVerdict generation = CollectCandidates(board, buffers[ply], out count, policy, ply == 0, budget);
+                RequireComplete(generation);
+
+                if (optimization != null)
+                {
+                    optimization.CandidatePreparations++;
+                }
+            }
 
             if (count == 0)
             {
@@ -862,7 +889,7 @@ namespace EliteGomoku
             }
 
             // 후보 선택 완료 후 순서만 변경하여 가지치기 전후 탐색 정책 유지
-            if (ordering == MoveOrdering.Tactical && (count > 1 || optimization?.Heuristics != null))
+            if (!reusePrepared && ordering == MoveOrdering.Tactical && (count > 1 || optimization?.Heuristics != null))
             {
                 OrderMoves(board, buffers[ply], count, orderingScores[ply], budget);
             }
@@ -870,7 +897,7 @@ namespace EliteGomoku
             // 정렬 점수를 좌표에 고정하여 이후 힌트 이동과 분리
             SearchHeuristics heuristics = optimization?.Heuristics;
 
-            if (heuristics != null)
+            if (heuristics != null && !reusePrepared)
             {
                 heuristics.CaptureQuiet(ply, buffers[ply], orderingScores[ply], count, TacticalThreshold);
             }
@@ -894,6 +921,14 @@ namespace EliteGomoku
                 Check(budget, token);
             }
 
+            // 하위 호출은 더 깊은 ply 버퍼만 사용하므로 즉시 재탐색까지 후보 행 유지
+            if (optimization?.PreparedCounts != null)
+            {
+                optimization.PreparedCounts[ply] = count;
+                optimization.PreparedKeys[ply] = board.ZobristKey;
+                optimization.PreparedDepths[ply] = depth;
+            }
+
             int best = -PositionEvaluator.Infinity;
 
             for (int i = 0; i < count; i++)
@@ -915,7 +950,14 @@ namespace EliteGomoku
                     int childAlpha = algorithm == SearchAlgorithm.AlphaBeta ? -beta : -PositionEvaluator.Infinity;
                     int childBeta = algorithm == SearchAlgorithm.AlphaBeta ? -alpha : PositionEvaluator.Infinity;
                     int alphaBefore = alpha;
-                    bool probe = optimization != null && optimization.PvsApplied && i > 0 && (long)beta - alphaBefore > 1;
+                    // 깊이 1~2는 추가 가지치기가 없어 전체 창으로 잎 및 자식 재계산 방지
+                    bool canProbe = optimization != null && optimization.PvsApplied && i > 0 && (long)beta - alphaBefore > 1;
+                    bool probe = canProbe && depth > 2;
+
+                    if (canProbe && !probe)
+                    {
+                        optimization.ShallowPvsSkips++;
+                    }
 
                     if (probe)
                     {
@@ -1099,6 +1141,14 @@ namespace EliteGomoku
         internal string SuppressionReason;
         internal long NullWindowSearches;
         internal long FullWindowResearches;
+        internal long ShallowPvsSkips;
+        internal long CandidatePreparations;
+        internal long PreparedNodeReuses;
+
+        // 즉시 전체 창 재탐색의 후보 버퍼 문맥이며 점수 캐시는 보관하지 않는 상태
+        internal int[] PreparedCounts;
+        internal ulong[] PreparedKeys;
+        internal int[] PreparedDepths;
         internal SearchHeuristics Heuristics;
         internal Action<string, GomokuBoard, RuleBudget> Checkpoint;
     }

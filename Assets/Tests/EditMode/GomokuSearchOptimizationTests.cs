@@ -66,9 +66,9 @@ namespace EliteGomoku.Tests
             // 조용한 중반은 실제 값이 다른 형제들이 존재하는 재탐색 회귀
             var quiet = QuietPosition();
             var quietDiagnostics = new SearchDiagnostics();
-            var quietResult = new GomokuAI().FindBestMoveWithDiagnostics(quiet, 2, CandidatePolicy.Selective,
+            var quietResult = new GomokuAI().FindBestMoveWithDiagnostics(quiet, 3, CandidatePolicy.Selective,
                 false, quietDiagnostics, usePvs: true);
-            Assert.That(quietResult.Score, Is.EqualTo(new GomokuAI().FindBestMove(quiet, 2).Score));
+            Assert.That(quietResult.Score, Is.EqualTo(new GomokuAI().FindBestMove(quiet, 3).Score));
             researches += quietDiagnostics.FullWindowResearches;
 
             for (int seed = 0; seed < 12; seed++)
@@ -102,6 +102,9 @@ namespace EliteGomoku.Tests
         [TestCase("Research", "budget")]
         [TestCase("Research", "cancel")]
         [TestCase("Research", "exception")]
+        [TestCase("Prepared", "budget")]
+        [TestCase("Prepared", "cancel")]
+        [TestCase("Prepared", "exception")]
         public void A3InterruptedOptimizationRestoresBothBoards(string point, string failure)
         {
             bool injected = false;
@@ -138,8 +141,8 @@ namespace EliteGomoku.Tests
                     }
                 };
                 SearchResult result = default;
-                GomokuAITests.AssertUnchanged(source, () => result = ai.FindBestMove(source, seed == 0 ? 2 : 4,
-                    seed == 0 ? CandidatePolicy.Selective : CandidatePolicy.FullReference, token: cancel.Token, useTranspositionTable: true,
+                GomokuAITests.AssertUnchanged(source, () => result = ai.FindBestMove(source, seed == 0 ? 3 : 4,
+                    seed == 0 ? CandidatePolicy.Selective : CandidatePolicy.FullReference, token: cancel.Token, useTranspositionTable: point != "Prepared",
                     usePvs: true, useKillerHistory: true));
 
                 if (!injected)
@@ -255,10 +258,10 @@ namespace EliteGomoku.Tests
         {
             var board = QuietPosition();
             var table = new TranspositionTable(1024);
-            var buffers = new int[3][];
-            var scores = new int[3][];
+            var buffers = new int[4][];
+            var scores = new int[4][];
 
-            for (int ply = 0; ply < 3; ply++)
+            for (int ply = 0; ply < 4; ply++)
             {
                 buffers[ply] = new int[225];
                 scores[ply] = new int[225];
@@ -278,7 +281,7 @@ namespace EliteGomoku.Tests
                     }
                 }
             };
-            object[] args = { board, 2, 0, -PositionEvaluator.Infinity, PositionEvaluator.Infinity,
+            object[] args = { board, 3, 0, -PositionEvaluator.Infinity, PositionEvaluator.Infinity,
                 CandidatePolicy.Selective, SearchAlgorithm.AlphaBeta, MoveOrdering.Tactical, new RuleBudget(),
                 CancellationToken.None, buffers, scores, table, 0L, -1, -1, long.MaxValue, null, diagnostics, false };
             GomokuAITests.AssertUnchanged(board, () =>
@@ -446,11 +449,122 @@ namespace EliteGomoku.Tests
         }
 
 
-        // 동일 국면과 준비 1회 후 순서를 회전한 5회 네 모드 고정 깊이 및 2초 비교
-        [Test]
-        [Timeout(600000)]
-        public void FourModeBenchmark()
+        // 추가 가지치기가 없는 얕은 PVS의 중복 탐색 제거 확인
+        [TestCase(1, Stone.Black)]
+        [TestCase(2, Stone.Black)]
+        [TestCase(1, Stone.White)]
+        [TestCase(2, Stone.White)]
+        public void A7ShallowPvsUsesSameNodesAsFullWindow(int depth, Stone side)
         {
+            var source = GomokuBoard.FromPosition(QuietPosition().CopyCells(), side);
+            var baseline = new GomokuAI().FindBestMove(source, depth);
+            var ai = new GomokuAI();
+            var result = ai.FindBestMove(source, depth, usePvs: true);
+            Assert.That(result.Score, Is.EqualTo(baseline.Score));
+            Assert.That(result.Move, Is.EqualTo(baseline.Move));
+            Assert.That(result.Nodes, Is.EqualTo(baseline.Nodes));
+            Assert.That(ai.OptimizationDiagnostics.NullWindowSearches, Is.Zero);
+            Assert.That(ai.OptimizationDiagnostics.FullWindowResearches, Is.Zero);
+            Assert.That(ai.OptimizationDiagnostics.ShallowPvsSkips, Is.GreaterThan(0));
+        }
+
+
+        // 즉시 재탐색 후보 재사용과 TT 경로 분리 및 실제 반환 가치 검사
+        [TestCase(false)]
+        [TestCase(true)]
+        public void A7PreparedCandidatesStayWithinImmediateResearch(bool tt)
+        {
+            var source = QuietPosition();
+            var ai = new GomokuAI();
+            SearchResult result = default;
+            GomokuAITests.AssertUnchanged(source, () => result = ai.FindBestMove(source, 3,
+                useTranspositionTable: tt, usePvs: true, useKillerHistory: true));
+            var d = ai.OptimizationDiagnostics;
+            Assert.That(result.Status, Is.EqualTo(SearchStatus.Completed));
+            Assert.That(d.FullWindowResearches, Is.GreaterThan(0));
+            Assert.That(d.PreparedNodeReuses, Is.EqualTo(tt ? 0 : d.FullWindowResearches));
+            Assert.That(GomokuAITests.ScoreChosenMove(source, result.Move, 3, CandidatePolicy.Selective), Is.EqualTo(result.Score));
+        }
+
+
+        // 재사용 문맥이 다르면 같은 ply의 버퍼라도 다시 후보 생성
+        [TestCase("key")]
+        [TestCase("depth")]
+        [TestCase("count")]
+        public void A7PreparedCandidateContextMismatchRegenerates(string mismatch)
+        {
+            var source = QuietPosition();
+            var ai = new GomokuAI();
+            ai.OptimizationCheckpoint = (phase, board, budget) =>
+            {
+                if (phase != "Research")
+                {
+                    return;
+                }
+
+                int ply = board.MoveCount - source.MoveCount;
+                var d = ai.OptimizationDiagnostics;
+
+                if (mismatch == "key")
+                {
+                    d.PreparedKeys[ply] ^= 1;
+                }
+                else if (mismatch == "depth")
+                {
+                    d.PreparedDepths[ply]++;
+                }
+                else
+                {
+                    d.PreparedCounts[ply] = 0;
+                }
+            };
+            SearchResult result = default;
+            GomokuAITests.AssertUnchanged(source, () => result = ai.FindBestMove(source, 3, usePvs: true));
+            Assert.That(result.Status, Is.EqualTo(SearchStatus.Completed));
+            Assert.That(ai.OptimizationDiagnostics.FullWindowResearches, Is.GreaterThan(0));
+            Assert.That(ai.OptimizationDiagnostics.PreparedNodeReuses, Is.Zero);
+            Assert.That(GomokuAITests.ScoreChosenMove(source, result.Move, 3, CandidatePolicy.Selective), Is.EqualTo(result.Score));
+        }
+
+
+        // 형제 후보 교체와 ply 독립 및 세대 넘침에서 이전 분류 잔존 방지
+        [Test]
+        public void A7QuietGenerationClearsStaleCandidatesAndWraps()
+        {
+            var state = new SearchHeuristics();
+            state.Record(0, Stone.Black, 5, 2);
+            Assert.That(state.Updates, Is.Zero);
+            state.CaptureQuiet(0, new[] { 5 }, new[] { 0 }, 1, 1500);
+            state.CaptureQuiet(1, new[] { 6 }, new[] { 0 }, 1, 1500);
+            state.CaptureQuiet(0, new[] { 7 }, new[] { 0 }, 1, 1500);
+            state.Record(0, Stone.Black, 5, 2);
+            Assert.That(state.Updates, Is.Zero);
+            state.Record(1, Stone.Black, 6, 2);
+            Assert.That(state.Updates, Is.EqualTo(1));
+            var generations = (uint[])typeof(SearchHeuristics).GetField("generations", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(state);
+            var quiet = (uint[,])typeof(SearchHeuristics).GetField("quiet", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(state);
+            generations[0] = uint.MaxValue;
+            quiet[0, 5] = 1;
+            state.CaptureQuiet(0, new[] { 7 }, new[] { 0 }, 1, 1500);
+            state.Record(0, Stone.Black, 5, 2);
+            Assert.That(state.Updates, Is.EqualTo(1));
+            state.Record(0, Stone.Black, 7, 2);
+            Assert.That(state.Updates, Is.EqualTo(2));
+            state.CaptureQuiet(0, new[] { 7 }, new[] { 1500 }, 1, 1500);
+            state.Record(0, Stone.Black, 7, 2);
+            Assert.That(state.Updates, Is.EqualTo(2));
+        }
+
+
+        // 기존 입력별 준비 1회와 회전 순서 10회 및 독립 가치 재검증
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [Timeout(1800000)]
+        public void FourModeBenchmark(int fixture)
+        {
+            const int MeasuredRuns = 10;
             var positions = new[]
             {
                 QuietPosition(),
@@ -458,55 +572,103 @@ namespace EliteGomoku.Tests
                 GomokuAITests.Position("5,7 6,7 7,7 2,2 3,3 11,3 12,4", "9,9 10,10 5,3 3,5 10,2 2,10", Stone.White),
                 GomokuAITests.Position("7,7 6,6 9,8 4,9", "8,7 8,6 5,8 10,9", Stone.Black)
             };
-            TestContext.WriteLine($"STAGE10 runtime={Environment.Version} OS={Environment.OSVersion} target=1800 max=2000 TT=off selective tactical random=none coordinates=INPUT build=EditorMono-or-dotnet-see-command");
+            var board = positions[fixture];
+            TestContext.WriteLine($"STAGE10 runtime={Environment.Version} OS={Environment.OSVersion} target=1800 max=2000 TT=off selective tactical random=none warmup=1 measured=10 rotation=one build=UnityEditorMono-see-command");
+            TestContext.WriteLine($"INPUT fixture={fixture} side={board.SideToMove} cells={string.Join(",", board.CopyCells())}");
+            long uses = MeasureFixedModes(board, fixture, 3, MeasuredRuns);
 
-            for (int fixture = 0; fixture < positions.Length; fixture++)
+            // 활성 모드 중 두 정렬 사용이 모두 없는 모드가 있으면 동일 quiet 깊이 4 비교
+            if ((fixture == 0 || fixture == 3) && uses == 0)
             {
-                var board = positions[fixture];
-                TestContext.WriteLine($"INPUT fixture={fixture} side={board.SideToMove} cells={string.Join(",", board.CopyCells())}");
-                int depth = 2;
-                int expected = new GomokuAI().FindBestMove(board, depth).Score;
+                long deeperUses = MeasureFixedModes(board, fixture, 4, MeasuredRuns);
+                TestContext.WriteLine($"HEURISTIC fixture={fixture} depth3minimumModeUses={uses} depth4minimumModeUses={deeperUses} verified={deeperUses > 0}");
+            }
 
-                for (int run = -1; run < 5; run++)
+            for (int run = -1; run < MeasuredRuns; run++)
+            {
+                for (int offset = 0; offset < 4; offset++)
                 {
-                    for (int offset = 0; offset < 4; offset++)
-                    {
-                        int mode = (offset + run + 1) % 4;
-                        var ai = new GomokuAI();
-                        var watch = Stopwatch.StartNew();
-                        var fixedResult = ai.FindBestMove(board, depth, usePvs: (mode & 1) != 0, useKillerHistory: (mode & 2) != 0);
-                        watch.Stop();
-                        Assert.That(fixedResult.Status, Is.EqualTo(SearchStatus.Completed));
-                        Assert.That(fixedResult.Score, Is.EqualTo(expected));
-                        // 타이머 밖에서 반환 착수의 기존 전체 창 실제 가치 재평가
-                        Assert.That(GomokuAITests.ScoreChosenMove(board, fixedResult.Move, depth, CandidatePolicy.Selective), Is.EqualTo(expected));
-                        PrintSample("FIXED", fixture, run, mode, watch.Elapsed.TotalMilliseconds, fixedResult.Nodes,
-                            fixedResult.CompletedDepth, fixedResult.Move, "Fixed", "DepthLimit", ai, fixedResult.Score);
-                        watch.Restart();
-                        var timed = ai.FindTimedMove(board, maxDepth: fixture == 2 ? 1 : 16,
-                            useTacticalExtension: false, usePvs: (mode & 1) != 0, useKillerHistory: (mode & 2) != 0);
-                        watch.Stop();
-                        Assert.That(timed.Status, Is.EqualTo(SearchStatus.Completed));
-                        Assert.That(board.IsLegal(timed.Move), Is.EqualTo(MoveVerdict.Legal).Or.EqualTo(MoveVerdict.Win));
-                        PrintSample("TIMED", fixture, run, mode, watch.Elapsed.TotalMilliseconds, timed.Nodes,
-                            timed.CompletedDepth, timed.Move, timed.Source.ToString(), ai.TimedStopReason, ai, timed.Score);
+                    int mode = (offset + run + 1) % 4;
+                    var ai = new GomokuAI();
+                    var watch = Stopwatch.StartNew();
+                    var timed = ai.FindTimedMove(board, targetMilliseconds: 1800, maxMilliseconds: 2000,
+                        maxDepth: fixture == 2 ? 1 : 16, useTacticalExtension: false,
+                        usePvs: (mode & 1) != 0, useKillerHistory: (mode & 2) != 0);
+                    watch.Stop();
+                    Assert.That(timed.Status, Is.EqualTo(SearchStatus.Completed));
+                    Assert.That(board.IsLegal(timed.Move), Is.EqualTo(MoveVerdict.Legal).Or.EqualTo(MoveVerdict.Win));
+                    PrintSample("TIMED", fixture, run, mode, watch.Elapsed.TotalMilliseconds, timed.Nodes,
+                        timed.CompletedDepth, timed.Move, timed.Source.ToString(), ai.TimedStopReason, ai, timed.Score);
 
-                        if (fixture == 0)
-                        {
-                            Assert.That(timed.Source, Is.Not.EqualTo(TimedMoveSource.VcfWin).And.Not.EqualTo(TimedMoveSource.VctWin)
-                                .And.Not.EqualTo(TimedMoveSource.VcfDefense).And.Not.EqualTo(TimedMoveSource.VctDefense));
-                        }
+                    if (fixture == 0)
+                    {
+                        Assert.That(timed.Source, Is.Not.EqualTo(TimedMoveSource.VcfWin).And.Not.EqualTo(TimedMoveSource.VctWin)
+                            .And.Not.EqualTo(TimedMoveSource.VcfDefense).And.Not.EqualTo(TimedMoveSource.VctDefense));
                     }
                 }
+            }
 
-                // 실제 기본 설정의 전술 확장 ON 기준을 별도로 기록
+            // 실제 대국 설정의 준비 1회와 측정 10회를 별도 모집단으로 기록
+            for (int run = -1; run < MeasuredRuns; run++)
+            {
                 var actualAi = new GomokuAI();
                 var actualWatch = Stopwatch.StartNew();
-                var actual = actualAi.FindTimedMove(board, maxDepth: fixture == 2 ? 1 : 16);
+                var actual = actualAi.FindTimedMove(board, targetMilliseconds: 1800, maxMilliseconds: 2000,
+                    maxDepth: fixture == 2 ? 1 : 16, useTacticalExtension: true, usePvs: false, useKillerHistory: false);
                 actualWatch.Stop();
-                PrintSample("ACTUAL", fixture, 0, 0, actualWatch.Elapsed.TotalMilliseconds, actual.Nodes,
+                Assert.That(actual.Status, Is.EqualTo(SearchStatus.Completed));
+                Assert.That(board.IsLegal(actual.Move), Is.EqualTo(MoveVerdict.Legal).Or.EqualTo(MoveVerdict.Win));
+                PrintSample("ACTUAL", fixture, run, 0, actualWatch.Elapsed.TotalMilliseconds, actual.Nodes,
                     actual.CompletedDepth, actual.Move, actual.Source.ToString(), actualAi.TimedStopReason, actualAi, actual.Score);
             }
+        }
+
+
+        // 탐색 호출만 측정한 뒤 모든 표본을 독립 전체 창 값과 비교
+        private static long MeasureFixedModes(GomokuBoard board, int fixture, int depth, int measuredRuns)
+        {
+            var results = new SearchResult[(measuredRuns + 1) * 4];
+            var uses = new long[4];
+            int sample = 0;
+
+            for (int run = -1; run < measuredRuns; run++)
+            {
+                for (int offset = 0; offset < 4; offset++)
+                {
+                    int mode = (offset + run + 1) % 4;
+                    var ai = new GomokuAI();
+                    var watch = Stopwatch.StartNew();
+                    var result = ai.FindBestMove(board, depth, useTranspositionTable: false,
+                        usePvs: (mode & 1) != 0, useKillerHistory: (mode & 2) != 0);
+                    watch.Stop();
+                    Assert.That(result.Status, Is.EqualTo(SearchStatus.Completed));
+                    results[sample++] = result;
+                    uses[mode] += (ai.OptimizationDiagnostics.Heuristics?.KillerUses ?? 0)
+                        + (ai.OptimizationDiagnostics.Heuristics?.HistoryUses ?? 0);
+                    PrintSample("FIXED", fixture, run, mode, watch.Elapsed.TotalMilliseconds, result.Nodes,
+                        result.CompletedDepth, result.Move, "Fixed", "DepthLimit", ai, result.Score);
+                }
+            }
+
+            // 동일 보드·깊이·좌표 참조값만 재사용하며 측정 탐색에는 캐시 미사용
+            var values = new System.Collections.Generic.Dictionary<int, int>();
+            int expected = results[0].Score;
+
+            foreach (var result in results)
+            {
+                if (!values.TryGetValue(result.Move, out int actualValue))
+                {
+                    actualValue = GomokuAITests.ScoreChosenMove(board, result.Move, depth, CandidatePolicy.Selective);
+                    values.Add(result.Move, actualValue);
+                    TestContext.WriteLine($"VALUE fixture={fixture} depth={depth} move={result.Move} actual={actualValue} expected={expected} oracle=independent-exhaustive-full-window");
+                }
+
+                Assert.That(result.Score, Is.EqualTo(expected), $"fixture={fixture} depth={depth} score");
+                Assert.That(actualValue, Is.EqualTo(expected), $"fixture={fixture} depth={depth} move={result.Move} actual");
+            }
+
+            TestContext.WriteLine($"VALIDATED fixture={fixture} depth={depth} samples={results.Length} uniqueMoves={values.Count} score={expected} mismatches=0");
+            return Math.Min(uses[2], uses[3]);
         }
 
 
@@ -515,7 +677,7 @@ namespace EliteGomoku.Tests
             int depth, int move, string source, string stop, GomokuAI ai, int score)
         {
             var d = ai.OptimizationDiagnostics;
-            TestContext.WriteLine($"OPT kind={kind} fixture={fixture} run={run} mode={mode} ms={ms:F3} nodes={nodes} depth={depth} move={move} score={score} source={source} stop={stop} requested={d.PvsRequested}/{d.KillerHistoryRequested} applied={d.PvsApplied}/{d.KillerHistoryApplied} reason={d.SuppressionReason ?? "None"} probes={d.NullWindowSearches} researches={d.FullWindowResearches} killer={d.Heuristics?.KillerUses ?? 0} history={d.Heuristics?.HistoryUses ?? 0} updates={d.Heuristics?.Updates ?? 0} vcf={ai.VcfStopReason} vct={ai.VctStopReason}");
+            TestContext.WriteLine($"OPT kind={kind} fixture={fixture} run={run} mode={mode} ms={ms:F3} nodes={nodes} depth={depth} move={move} score={score} source={source} stop={stop} requested={d.PvsRequested}/{d.KillerHistoryRequested} applied={d.PvsApplied}/{d.KillerHistoryApplied} reason={d.SuppressionReason ?? "None"} probes={d.NullWindowSearches} researches={d.FullWindowResearches} killer={d.Heuristics?.KillerUses ?? 0} history={d.Heuristics?.HistoryUses ?? 0} updates={d.Heuristics?.Updates ?? 0} preparations={d.CandidatePreparations} preparedReuse={d.PreparedNodeReuses} shallowSkipped={d.ShallowPvsSkips} considered={d.Heuristics?.OrderedCandidates ?? 0} eligible={d.Heuristics?.QuietCandidates ?? 0} promotions={d.Heuristics?.Promotions ?? 0} vcf={ai.VcfStopReason} vct={ai.VctStopReason}");
         }
 
 
