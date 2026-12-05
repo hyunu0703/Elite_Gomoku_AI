@@ -15,6 +15,113 @@ namespace EliteGomoku.Tests
         private static readonly int[] Dy = { 0, 1, 1, -1 };
         private static long referenceReplies;
 
+        // 준비된 수비 이후 각 반환 경계의 중단과 취소 및 예외 회귀
+        [TestCase("ShortDefensePrepared", "budget")]
+        [TestCase("ShortDefensePrepared", "cancel")]
+        [TestCase("ShortDefensePrepared", "exception")]
+        [TestCase("Searched", "budget")]
+        [TestCase("Searched", "cancel")]
+        [TestCase("Searched", "exception")]
+        public void StageElevenPreparedDefenseBoundaries(string boundary, string failure)
+        {
+            // 기존 합성 열린 삼과 결정적 전술 구간 종료로 준비된 방어 반환 경계 검사
+            var board = GomokuAITests.Position("5,7 6,7 7,7", "10,10 11,10", Stone.White);
+            using var cancel = new CancellationTokenSource();
+            var ai = new GomokuAI();
+            bool reached = false;
+            ai.TimedCheckpoint = (phase, depth, budget) =>
+            {
+                if (phase == "VcfStart" || phase == "VctStart")
+                {
+                    budget.SetSectionDeadline(0);
+                }
+
+                if (phase != boundary)
+                {
+                    return;
+                }
+
+                reached = true;
+
+                if (failure == "cancel")
+                {
+                    cancel.Cancel();
+                }
+                else if (failure == "exception")
+                {
+                    throw new InvalidOperationException("Stage eleven prepared defense boundary");
+                }
+                else
+                {
+                    budget.SetSectionDeadline(0);
+                }
+            };
+
+            // 입력과 증분 캐시 복원 및 독립 전수 응수의 짧은 패배 부재 확인
+            TimedSearchResult result = default;
+            GomokuAITests.AssertUnchanged(board, () => result = ai.FindTimedMove(board, cancel.Token));
+            Assert.That(reached, Is.True, boundary);
+
+            if (failure == "budget")
+            {
+                Assert.That(result.Status, Is.EqualTo(SearchStatus.Completed));
+                Assert.That(result.Source, Is.EqualTo(TimedMoveSource.TacticalDefense));
+                Assert.That(result.Move, Is.EqualTo(109).Or.EqualTo(113));
+                Assert.That(result.NextBoard.LastMove, Is.EqualTo(result.Move));
+                Assert.That(ReferenceRenjuRules.Classify(board.CopyCells(), result.Move, Stone.White), Is.EqualTo(MoveVerdict.Legal));
+                Assert.That(Reference(result.NextBoard.CopyCells(), Stone.Black, Stone.Black, 3), Is.False);
+                PositionEvaluatorTests.AssertCaches(result.NextBoard);
+            }
+            else
+            {
+                Assert.That(result.Status, Is.EqualTo(failure == "cancel" ? SearchStatus.Cancelled : SearchStatus.Error));
+                Assert.That(result.Move, Is.EqualTo(-1));
+                Assert.That(result.NextBoard, Is.Null);
+            }
+
+            TestContext.WriteLine($"STAGE11 boundary={boundary} failure={failure} reached={reached} status={result.Status} move={result.Move} source={result.Source}");
+        }
+
+
+        // 실제 대국 기본 옵션의 기준선 1회 준비와 동일 입력 10회 측정
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void StageElevenBaselineTiming(int fixture)
+        {
+            // quiet 흑백과 busy 및 real 백의 고정 입력과 horizon 제한의 분리
+            var positions = new[]
+            {
+                GomokuAITests.Position("7,7 6,6 9,8 4,9", "8,7 8,6 5,8 10,9", Stone.White),
+                GomokuAITests.Position("7,7 6,6 9,8 4,9", "8,7 8,6 5,8 10,9", Stone.Black),
+                GomokuAITests.Position("5,7 6,7 7,7 2,2 3,3 11,3 12,4", "9,9 10,10 5,3 3,5 10,2 2,10", Stone.White),
+                GomokuAITests.Position("5,7 6,7 7,7", "10,10 11,10", Stone.White)
+            };
+            var board = positions[fixture];
+            TestContext.WriteLine($"STAGE11_INPUT fixture={fixture} side={board.SideToMove} cells={string.Join(",", board.CopyCells())} target=1800 max=2000 depth=16 VCF=on VCT=on extension=on PVS=off KH=off TT=off");
+
+            for (int run = -1; run < 10; run++)
+            {
+                // 스냅샷 준비와 독립 정답 확인을 검색 타이머에서 제외
+                var snapshot = board.Clone();
+                var ai = new GomokuAI();
+                var watch = Stopwatch.StartNew();
+                var result = ai.FindTimedMove(snapshot);
+                watch.Stop();
+                Assert.That(result.Status, Is.EqualTo(SearchStatus.Completed));
+                Assert.That(ReferenceRenjuRules.Classify(board.CopyCells(), result.Move, board.SideToMove), Is.EqualTo(MoveVerdict.Legal).Or.EqualTo(MoveVerdict.Win));
+                CollectionAssert.AreEqual(board.CopyCells(), snapshot.CopyCells());
+
+                if (fixture >= 2)
+                {
+                    Assert.That(Reference(result.NextBoard.CopyCells(), Stone.Black, Stone.Black, 3), Is.False);
+                }
+
+                TestContext.WriteLine($"STAGE11_SAMPLE fixture={fixture} run={run} ms={watch.Elapsed.TotalMilliseconds:F6} nodes={result.Nodes} nps={result.Nodes / watch.Elapsed.TotalSeconds:F3} depth={result.CompletedDepth} move={result.Move} source={result.Source} stop={ai.TimedStopReason} short={ai.ShortThreatStopReason}");
+            }
+        }
+
         // 백 착수 직전 합성 열린 삼의 실제 선택과 독립 강제승 재생
         [TestCase("real")]
         [TestCase("busy")]

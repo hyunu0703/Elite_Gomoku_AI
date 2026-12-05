@@ -6,8 +6,8 @@ namespace EliteGomoku
     public enum CandidatePolicy { Selective, FullReference }
     public enum SearchAlgorithm { Negamax, AlphaBeta }
     public enum MoveOrdering { None, Tactical }
-    public enum TimedMoveSource { None, Fallback, Iterative, VcfWin, VcfDefense, VctWin, VctDefense, TacticalDefense }
-    public enum SearchStatus { Completed, NoLegalMove, Terminal, Unresolved, Cancelled, Error }
+    public enum TimedMoveSource { None, Fallback, Iterative, VcfWin, VcfDefense, VctWin, VctDefense, TacticalDefense, OpeningReply }
+    public enum SearchStatus { Completed, NoLegalMove, Terminal, Unresolved, Cancelled, Error, ForcedLoss }
 
     /// <summary>
     /// 동일 입력 국면에 대한 고정 깊이 탐색 결과와 미완료 구분
@@ -71,7 +71,7 @@ namespace EliteGomoku
             Score = status == SearchStatus.Completed && depth > 0 ? score : 0;
             CompletedDepth = status == SearchStatus.Completed ? depth : 0;
             Verdict = status == SearchStatus.Completed ? verdict : MoveVerdict.Invalid;
-            NextBoard = status == SearchStatus.Completed ? nextBoard : null;
+            NextBoard = status == SearchStatus.Completed || status == SearchStatus.ForcedLoss ? nextBoard : null;
             Source = status == SearchStatus.Completed ? sourceKind : TimedMoveSource.None;
             Error = error;
         }
@@ -88,6 +88,12 @@ namespace EliteGomoku
         public const int MaxDepth = 64;
         private const int TacticalThreshold = 1500;
         private const int ShortThreatPly = 3;
+
+        // 행 경계를 넘지 않는 인접 응수 오프셋
+        private static readonly (int X, int Y)[] OpeningOffsets =
+        {
+            (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1)
+        };
 
         // 결정적 중단 순서 검증용 호출별 비직렬화 연결점
         internal Action<string, int, RuleBudget> TimedCheckpoint;
@@ -109,7 +115,8 @@ namespace EliteGomoku
         public TimedSearchResult FindTimedMove(GomokuBoard snapshot, CancellationToken token = default,
             int targetMilliseconds = 1800, int maxMilliseconds = 2000, int maxDepth = 16,
             long maxNodes = long.MaxValue, long maxChecks = long.MaxValue, bool useVcf = true, bool useVct = true, bool useTacticalExtension = true,
-            bool usePvs = false, bool useKillerHistory = false)
+            bool usePvs = false, bool useKillerHistory = false, bool useAdjacentOpeningReply = false,
+            bool allowBlackResignation = false)
         {
             // 잘못된 인자는 작업 시작 전에 거부
             if (snapshot == null || targetMilliseconds < 0 || targetMilliseconds > maxMilliseconds ||
@@ -157,7 +164,21 @@ namespace EliteGomoku
                 }
 
                 Check(budget, token);
+
+                if (useAdjacentOpeningReply && IsOpeningReply(snapshot))
+                {
+                    // 초반에는 인접 합법수 외의 기본수와 탐색 수 반환 차단
+                    return FindOpeningReply(snapshot, budget, token);
+                }
+
                 var board = snapshot.Clone();
+                bool canResign = allowBlackResignation && board.SideToMove == Stone.Black;
+
+                if (canResign && TryProveImmediateBlackLossWithinSection(board, budget, token, targetMilliseconds, ref nodes, maxNodes))
+                {
+                    return FinishBlackResignation(snapshot, budget, token, nodes);
+                }
+
                 int limit = Math.Min(maxDepth, GomokuBoard.CellCount - board.MoveCount);
                 var buffers = new int[limit + 1][];
                 var scores = new int[limit + 1][];
@@ -269,6 +290,12 @@ namespace EliteGomoku
                                         candidate = ThreatSearch.FindDefense(board, opponent, budget, token, ref nodes, maxNodes, vct: vct);
                                         candidateSource = vct ? TimedMoveSource.VctDefense : TimedMoveSource.VcfDefense;
                                         reason = candidate < 0 ? "NoDefenseConfirmed" : "DefenseConfirmed";
+
+                                        if (canResign && candidate < 0)
+                                        {
+                                            // 전수 방어 확인이 정상 완료된 경우에만 기권
+                                            return FinishBlackResignation(snapshot, budget, token, nodes);
+                                        }
                                     }
                                 }
 
@@ -376,7 +403,13 @@ namespace EliteGomoku
 
                     if (next == null)
                     {
-                        // 전수 확인된 짧은 패배만 있을 때 기존 합법 기본수 유지
+                        if (canResign)
+                        {
+                            // 모든 합법수에 대한 짧은 강제 패배 확인 완료
+                            return FinishBlackResignation(snapshot, budget, token, nodes);
+                        }
+
+                        // 기권을 사용하지 않는 모드의 기존 기본수 유지
                         next = losingFallback;
                         ShortThreatStopReason = "NoDefense";
                     }
@@ -471,6 +504,152 @@ namespace EliteGomoku
             }
 
             return new TimedSearchResult(status, snapshot, nodes, move, score, completedDepth, verdict, next, error, sourceKind);
+        }
+
+
+        // 빠른 흑 패배 검사에만 적용하는 부분 마감
+        private static bool TryProveImmediateBlackLossWithinSection(GomokuBoard board, RuleBudget budget, CancellationToken token,
+            int targetMilliseconds, ref long nodes, long maxNodes)
+        {
+            // 기존 전체 예산 안의 일부만 사용하고 이후 탐색의 마감 복원
+            const int OpeningLossProofMilliseconds = 240;
+            long deadline = Math.Min(targetMilliseconds, budget.ElapsedMilliseconds + OpeningLossProofMilliseconds);
+
+            if (budget.ElapsedMilliseconds >= deadline || nodes >= maxNodes)
+            {
+                return false;
+            }
+
+            long previous = budget.SetSectionDeadline(deadline);
+
+            try
+            {
+                return TryProveImmediateBlackLoss(board, budget, token, ref nodes, maxNodes);
+            }
+            catch (RuleInterruptedException) when (budget.SectionInterrupted && !budget.GloballyInterrupted)
+            {
+                return false;
+            }
+            finally
+            {
+                budget.SetSectionDeadline(previous);
+            }
+        }
+
+
+        // 백의 즉시 승리점과 유일 방어 뒤 짧은 강제승 확인
+        private static bool TryProveImmediateBlackLoss(GomokuBoard board, RuleBudget budget, CancellationToken token,
+            ref long nodes, long maxNodes)
+        {
+            // 즉시 위협이 없는 국면과 흑이 먼저 이기는 국면에는 기권 금지
+            var points = new int[GomokuBoard.CellCount];
+            int whiteWins = board.CollectImmediateWins(Stone.White, points);
+
+            if (whiteWins == 0)
+            {
+                return false;
+            }
+
+            int block = points[0];
+            int blackWins = board.CollectImmediateWins(Stone.Black, points);
+
+            for (int i = 0; i < blackWins; i++)
+            {
+                Check(budget, token);
+                MoveVerdict own = board.IsLegal(points[i], budget);
+                RequireComplete(own);
+
+                if (own == MoveVerdict.Win)
+                {
+                    return false;
+                }
+            }
+
+            // 백의 서로 다른 완성점 두 곳은 흑 한 수로 동시에 막을 수 없음
+            if (whiteWins > 1)
+            {
+                return true;
+            }
+
+            // 유일 차단점에 실제 착수하고 짧은 VCF로 남은 백 위협 확인
+            MoveVerdict defense = board.TryPlay(block, budget);
+            RequireComplete(defense);
+
+            if (defense != MoveVerdict.Legal && defense != MoveVerdict.Win)
+            {
+                return true;
+            }
+
+            try
+            {
+                // 공통 예산 중단이나 증명 부재는 패배로 취급하지 않음
+                return board.Outcome == GameOutcome.Ongoing &&
+                    ThreatSearch.FindWin(board, Stone.White, ShortThreatPly, budget, token, ref nodes, maxNodes).Status == ThreatStatus.ProvenWin;
+            }
+            finally
+            {
+                board.Undo();
+            }
+        }
+
+
+        // 증명된 패배와 단순 시간 초과를 서로 다른 결과로 전달
+        private TimedSearchResult FinishBlackResignation(GomokuBoard snapshot, RuleBudget budget, CancellationToken token, long nodes)
+        {
+            // 종료 스냅샷 준비 후 동일 예산과 취소 조건 확인
+            var result = snapshot.CreateBlackResignation();
+            Check(budget, token);
+            TimedStopReason = "ForcedLoss";
+            return new TimedSearchResult(SearchStatus.ForcedLoss, snapshot, nodes, nextBoard: result);
+        }
+
+
+        // 백 첫 수 또는 흑 두 번째 수의 실제 오프닝 확인
+        private static bool IsOpeningReply(GomokuBoard board)
+        {
+            // 중앙 선공과 직전 상대 착수가 확인된 국면만 적용
+            return board[GomokuBoard.Center] == Stone.Black && board.LastMove >= 0 &&
+                ((board.MoveCount == 1 && board.SideToMove == Stone.White && board.LastMove == GomokuBoard.Center) ||
+                (board.MoveCount == 2 && board.SideToMove == Stone.Black && board[board.LastMove] == Stone.White));
+        }
+
+
+        // 직전 상대 착수에 인접한 합법 응수 확정
+        private TimedSearchResult FindOpeningReply(GomokuBoard snapshot, RuleBudget budget, CancellationToken token)
+        {
+            // 독립 보드에서 오른쪽부터 시계 방향으로 8칸만 검사
+            var board = snapshot.Clone();
+            int x = snapshot.LastMove % GomokuBoard.Size;
+            int y = snapshot.LastMove / GomokuBoard.Size;
+
+            foreach (var (dx, dy) in OpeningOffsets)
+            {
+                Check(budget, token);
+                int column = x + dx;
+                int row = y + dy;
+
+                if (column < 0 || column >= GomokuBoard.Size || row < 0 || row >= GomokuBoard.Size)
+                {
+                    continue;
+                }
+
+                int index = row * GomokuBoard.Size + column;
+                MoveVerdict verdict = board.TryPlay(index, budget);
+                RequireComplete(verdict);
+
+                if (verdict == MoveVerdict.Legal || verdict == MoveVerdict.Win)
+                {
+                    // 예산과 취소 확인 뒤 실제 착수 스냅샷 반환
+                    Check(budget, token);
+                    TimedStopReason = "OpeningReply";
+                    return new TimedSearchResult(SearchStatus.Completed, snapshot, 0, index, verdict: verdict,
+                        nextBoard: board, sourceKind: TimedMoveSource.OpeningReply);
+                }
+            }
+
+            // 인접 응수 부재를 전역 합법수 없음과 구분
+            TimedStopReason = "NoOpeningReply";
+            return new TimedSearchResult(SearchStatus.Unresolved, snapshot, 0);
         }
 
 

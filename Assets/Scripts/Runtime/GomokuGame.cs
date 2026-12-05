@@ -25,6 +25,7 @@ namespace EliteGomoku
         private int retryMove = -1;
         private bool isPending;
         private bool playAgainstAi;
+        private Stone playerColor = Stone.Black;
         private bool aiRecovery;
 
         // 결정적 작업 수명 검증과 요청 지연 측정용 비직렬화 연결점
@@ -33,7 +34,7 @@ namespace EliteGomoku
         private Action<long> aiFinished = null;
         public bool PlayAgainstAi => playAgainstAi;
         public bool IsAiRecovery => aiRecovery;
-        private bool IsAiTurn => playAgainstAi && board != null && board.Outcome == GameOutcome.Ongoing && board.SideToMove == Stone.White;
+        private bool IsAiTurn => playAgainstAi && board != null && board.Outcome == GameOutcome.Ongoing && board.SideToMove != playerColor;
         public GomokuBoard Snapshot => board.Clone();
         public bool IsPending => isPending;
 
@@ -59,6 +60,7 @@ namespace EliteGomoku
             view.RestartRequested += StartGame;
             view.RetryRequested += RetryMove;
             view.ModeRequested += ChangeMode;
+            view.ColorRequested += SelectPlayerColor;
 
             if (board != null)
             {
@@ -91,6 +93,7 @@ namespace EliteGomoku
             view.RestartRequested -= StartGame;
             view.RetryRequested -= RetryMove;
             view.ModeRequested -= ChangeMode;
+            view.ColorRequested -= SelectPlayerColor;
         }
 
 
@@ -103,7 +106,8 @@ namespace EliteGomoku
             board = new GomokuBoard();
             retryMove = -1;
             aiRecovery = false;
-            Render("흑 차례 · 중앙 H8에 첫 돌을 놓으세요", false, false);
+            playerColor = Stone.Black;
+            Render(OpeningText(), false, false);
         }
 
 
@@ -244,16 +248,37 @@ namespace EliteGomoku
         }
 
 
+        // 첫 착수 전 플레이어 색상 선택과 흑 AI 첫 차례 시작
+        private void SelectPlayerColor(Stone color)
+        {
+            // 시작 후 색상 변경과 중복 AI 요청 차단
+            if (!isActiveAndEnabled || !playAgainstAi || board == null || board.MoveCount != 0 ||
+                board.Outcome != GameOutcome.Ongoing || isPending || aiRecovery ||
+                (color != Stone.Black && color != Stone.White))
+            {
+                return;
+            }
+
+            // 플레이어 색의 반대편을 AI 차례로 사용
+            playerColor = color;
+            retryMove = -1;
+            Render(OpeningText(), IsAiTurn, false);
+            StartAiTurn();
+        }
+
+
         // 모드와 입력 소유권을 화면에 전달
         private void Render(string message, bool locked, bool canRetry)
         {
             // 화면은 게임이 소유한 상태의 표시만 담당
             view.Render(board, message, locked, canRetry);
-            view.RenderMode(playAgainstAi, !isPending && (board.MoveCount == 0 || board.Outcome != GameOutcome.Ongoing));
+            bool canChooseColor = !isPending && !aiRecovery && board.MoveCount == 0 && board.Outcome == GameOutcome.Ongoing;
+            view.RenderMode(playAgainstAi, !isPending && (board.MoveCount == 0 || board.Outcome != GameOutcome.Ongoing),
+                canChooseColor);
         }
 
 
-        // 백 AI 차례의 독립 스냅샷과 작업 수명 시작
+        // AI 차례의 독립 스냅샷과 작업 수명 시작
         private async void StartAiTurn()
         {
             // 중복 요청과 종료 및 복구 대기의 자동 재시도 차단
@@ -285,7 +310,7 @@ namespace EliteGomoku
                 {
                     var workerClock = System.Diagnostics.Stopwatch.StartNew();
                     TimedSearchResult value = work == null
-                        ? new GomokuAI().FindTimedMove(snapshot, token)
+                        ? FindAiMove(snapshot, token)
                         : await work(snapshot, token);
                     workerMilliseconds = workerClock.Elapsed.TotalMilliseconds;
                     return value;
@@ -303,10 +328,22 @@ namespace EliteGomoku
                     (result.Verdict == MoveVerdict.Legal || result.Verdict == MoveVerdict.Win) &&
                     result.NextBoard != null && result.NextBoard.MoveCount == expectedTurn + 1 &&
                     result.NextBoard.Version == expectedVersion + 1 && result.NextBoard.LastMove == result.Move &&
-                    result.NextBoard[result.Move] == expectedColor && result.NextBoard.SideToMove == Stone.Black;
+                    result.NextBoard[result.Move] == expectedColor && result.NextBoard.SideToMove == playerColor;
+                bool resigned = result.Status == SearchStatus.ForcedLoss && expectedColor == Stone.Black &&
+                    result.SourceVersion == expectedVersion && result.SourceColor == expectedColor &&
+                    result.NextBoard != null && result.NextBoard.Outcome == GameOutcome.WhiteWin &&
+                    result.NextBoard.Version == expectedVersion + 1 && result.NextBoard.MoveCount == expectedTurn &&
+                    result.NextBoard.LastMove == board.LastMove;
                 isPending = false;
 
-                if (valid)
+                if (resigned)
+                {
+                    // 실제 돌을 더 놓지 않고 백 승리와 대국 종료 표시
+                    board = result.NextBoard;
+                    aiRecovery = false;
+                    Render("백 승리 · 흑 AI 기권", true, false);
+                }
+                else if (valid)
                 {
                     // 동일 문맥의 착수 후 보드를 재귀 판정 없이 한 번만 교체
                     board = result.NextBoard;
@@ -349,6 +386,17 @@ namespace EliteGomoku
         }
 
 
+        // 유일한 중앙 첫 수와 이후의 일반 AI 탐색 분리
+        private static TimedSearchResult FindAiMove(GomokuBoard snapshot, CancellationToken token)
+        {
+            // 빈 보드는 중앙만 합법이므로 기존 합법 기본수 준비로 종료
+            var ai = new GomokuAI();
+            return snapshot.MoveCount == 0
+                ? ai.FindTimedMove(snapshot, token, targetMilliseconds: 0)
+                : ai.FindTimedMove(snapshot, token, useAdjacentOpeningReply: true, allowBlackResignation: true);
+        }
+
+
         // 결과 좌표와 무관한 활성 AI 요청 문맥 확인
         private bool IsCurrentAi(long expectedGame, long expectedRequest, long expectedVersion, int expectedTurn,
             Stone expectedColor, bool expectedMode, CancellationTokenSource source)
@@ -368,6 +416,21 @@ namespace EliteGomoku
             // 자동 패배나 자동 재시도 없이 AI 차례 입력 잠금 유지
             aiRecovery = true;
             Render("AI가 착수를 확정하지 못했어요. 재시도하거나 새 대국을 시작하세요.", true, true);
+        }
+
+
+        // 새 대국에서 돌 선택과 중앙 착수 안내
+        private string OpeningText()
+        {
+            // 로컬 2인 안내 유지와 AI 대국 선후공 구분
+            if (!playAgainstAi)
+            {
+                return "흑 차례 · 중앙 H8에 첫 돌을 놓으세요";
+            }
+
+            return playerColor == Stone.Black
+                ? "내 돌: 흑 · 중앙 H8에 첫 돌을 놓으세요"
+                : "내 돌: 백 · AI가 중앙 H8에 첫 돌을 놓습니다";
         }
 
 

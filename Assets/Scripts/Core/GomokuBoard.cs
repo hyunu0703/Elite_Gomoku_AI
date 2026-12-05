@@ -158,6 +158,22 @@ namespace EliteGomoku
         }
 
 
+        // 흑 기권을 추가 착수 없이 복사본에 기록
+        internal GomokuBoard CreateBlackResignation()
+        {
+            // 실제 흑 차례와 진행 상태 외에는 기권 금지
+            if (SideToMove != Stone.Black || Outcome != GameOutcome.Ongoing)
+            {
+                throw new InvalidOperationException("Black can only resign on its active turn");
+            }
+
+            var result = Clone();
+            result.Outcome = GameOutcome.WhiteWin;
+            result.Version++;
+            return result;
+        }
+
+
         // 외부 착수의 입력 조건과 금수 판정
         public MoveVerdict IsLegal(int index, RuleBudget budget = null)
         {

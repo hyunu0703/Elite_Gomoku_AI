@@ -25,6 +25,8 @@ namespace EliteGomoku
         [SerializeField] private Button retry;
         [SerializeField] private Button restart;
         [SerializeField] private Toggle playAgainstAiToggle;
+        [SerializeField] private Button chooseBlack;
+        [SerializeField] private Button chooseWhite;
 
         // Inspector에서 편집 가능한 돌의 표시 색상
         [SerializeField] private Color blackStone = new Color(0.09f, 0.11f, 0.12f);
@@ -39,6 +41,7 @@ namespace EliteGomoku
         public event Action RestartRequested;
         public event Action RetryRequested;
         public event Action<bool> ModeRequested;
+        public event Action<Stone> ColorRequested;
 
         // 씬의 직렬화 참조 검증과 입력 콜백 연결
         public bool Initialize()
@@ -51,6 +54,7 @@ namespace EliteGomoku
 
             if (boardInput == null || lastMoveMarker == null || status == null || turn == null ||
                 moves == null || lastMove == null || retry == null || restart == null || playAgainstAiToggle == null ||
+                chooseBlack == null || chooseWhite == null ||
                 intersections == null || intersections.Length != GomokuBoard.CellCount ||
                 stones == null || stones.Length != GomokuBoard.CellCount ||
                 highlights == null || highlights.Length != GomokuBoard.CellCount)
@@ -81,6 +85,8 @@ namespace EliteGomoku
             restart.onClick.AddListener(RequestRestart);
             retry.onClick.AddListener(RequestRetry);
             playAgainstAiToggle.onValueChanged.AddListener(RequestMode);
+            chooseBlack.onClick.AddListener(RequestBlack);
+            chooseWhite.onClick.AddListener(RequestWhite);
             isInitialized = true;
             return true;
         }
@@ -156,11 +162,21 @@ namespace EliteGomoku
             {
                 retry.onClick.RemoveListener(RequestRetry);
             }
+
+            if (chooseBlack != null)
+            {
+                chooseBlack.onClick.RemoveListener(RequestBlack);
+            }
+
+            if (chooseWhite != null)
+            {
+                chooseWhite.onClick.RemoveListener(RequestWhite);
+            }
         }
 
 
         // 게임 소유 모드와 전환 가능 상태 표시
-        public void RenderMode(bool enabledAi, bool canChange)
+        public void RenderMode(bool enabledAi, bool canChange, bool canChooseColor)
         {
             // 표시 반영으로 전환 이벤트의 재진입 방지
             if (!isInitialized)
@@ -170,6 +186,9 @@ namespace EliteGomoku
 
             playAgainstAiToggle.SetIsOnWithoutNotify(enabledAi);
             playAgainstAiToggle.interactable = canChange;
+            bool showColorChoice = enabledAi && canChooseColor;
+            chooseBlack.gameObject.SetActive(showColorChoice);
+            chooseWhite.gameObject.SetActive(showColorChoice);
         }
 
 
@@ -178,6 +197,22 @@ namespace EliteGomoku
         {
             // 모드 전환 판단은 게임 객체에 위임
             ModeRequested?.Invoke(enabledAi);
+        }
+
+
+        // 흑 선공 선택 요청 전달
+        private void RequestBlack()
+        {
+            // 착수 전 색상 변경은 게임 객체에 위임
+            ColorRequested?.Invoke(Stone.Black);
+        }
+
+
+        // 백 후공 선택 요청 전달
+        private void RequestWhite()
+        {
+            // AI 첫 턴 시작은 게임 객체에 위임
+            ColorRequested?.Invoke(Stone.White);
         }
 
 
