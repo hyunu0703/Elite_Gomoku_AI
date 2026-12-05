@@ -12,7 +12,7 @@ Unity 6000.3.23f1 기반 렌주 기본룰 오목 게임. 로컬 2인 대국과 �
 
 화면은 SampleScene의 `Gomoku/Canvas` 아래에 배치한 Unity UI 오브젝트를 사용한다. 보드·격자선·화점·좌표·225개 착수 버튼·돌·상태 표시·조작 버튼을 Play 이전부터 Hierarchy에서 편집할 수 있다. 원형 돌은 Unity 내장 UI 스프라이트를 사용하며, 이미지를 새로 생성하지 않는다. `GomokuView`는 Inspector에 연결된 UI의 표시 상태와 입력만 갱신한다.
 
-대국판은 `Gomoku/Canvas/BoardPanel/Board`, 상태와 버튼은 `Gomoku/Canvas/Sidebar`에 있다. 돌은 `Intersections/Row08/H8/Stone`과 같이 각 착수 칸 아래에 미리 배치되어 있으며, 빈 칸에서는 비활성 상태다. 한글은 `Assets/UI/Fonts/MalgunGothic.ttf` 폰트 에셋을 사용한다.
+대국판은 `Gomoku/Canvas/BoardPanel/Board`, 상태와 버튼은 `Gomoku/Canvas/Sidebar`에 있다. 돌은 `Intersections/Row08/H8/Stone`과 같이 각 착수 칸 아래에 미리 배치되어 있으며, 빈 칸에서는 비활성 상태다. 한글은 `Assets/UI/Fonts/NotoSansCJKkr-Regular.otf` 폰트 에셋을 사용한다.
 
 ## 검증
 

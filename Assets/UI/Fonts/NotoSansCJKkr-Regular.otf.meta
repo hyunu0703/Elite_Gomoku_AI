@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 72aa70df3f919bc4eac96b5701fd4dce
+guid: 1be4402b82b105a49bf368c4633122d8
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
@@ -9,7 +9,7 @@ TrueTypeFontImporter:
   characterPadding: 1
   includeFontData: 1
   fontNames:
-  - Malgun Gothic
+  - Noto Sans CJK KR
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 0

@@ -20,15 +20,21 @@ AI 활용 이력은 [AI 사용 기록](Development_Records/AI_Usage_Log.md) 한 
 | `Assets/Scripts/Runtime/GomokuGame.cs` | 실제 보드·모드 소유, 사람 판정과 백 AI 작업, 게임·작업·턴·버전·모드 문맥 확인, 확정 보드 적용과 복구·재시도·취소 |
 | `Assets/Scripts/Runtime/GomokuView.cs` | 씬에 직렬화된 UI 참조 검증, 착수 버튼 입력 전달, 텍스트와 돌의 색상·활성 상태 및 마지막 수 표식 갱신 |
 | `Assets/Scenes/SampleScene.unity` | Canvas, 대국판과 격자·화점·좌표, 225개 착수 칸과 돌, 상태 표시, 재시도·새 대국 버튼과 AI 대국 모드 토글, Input System EventSystem |
-| `Assets/UI/Fonts/MalgunGothic.ttf` | 씬의 Text 컴포넌트에 연결된 한글 폰트 |
+| `Assets/UI/Fonts/NotoSansCJKkr-Regular.otf` | 씬의 Text 컴포넌트에 연결된 한글 폰트 |
 
-이미지를 새로 생성하지 않고 Unity 내장 UI 원형 스프라이트와 Image·Text·Button 컴포넌트를 사용한다. 한글 표시를 위해 로컬 Windows의 맑은 고딕 폰트를 폰트 에셋으로 가져왔다. 기존 Input System과 URP 2D 및 Windows 타깃을 유지한다. 메타데이터는 Unity가 생성했다.
+이미지를 새로 생성하지 않고 Unity 내장 UI 원형 스프라이트와 Image·Text·Button 컴포넌트를 사용한다. 한글 표시는 공식 Noto Sans CJK 2.004 한국어판 Regular 원본 폰트를 사용한다. 동봉 LICENSE 원문은 `Assets/StreamingAssets/ThirdPartyLicenses/NotoSansCJKkr-LICENSE.txt`에 배치하여 빌드에 포함한다. 기존 Input System과 URP 2D 및 Windows 타깃을 유지한다. 메타데이터는 Unity가 생성했다.
 
 화면은 `Gomoku/Canvas` 아래에 Play 이전부터 저장되어 있다. `BoardPanel/Board` 아래의 `Grid`, `StarPoints`, `Coordinates`, `Intersections/Row01`부터 `Row15`까지 Hierarchy와 Inspector에서 직접 수정할 수 있다. 각 착수 칸의 `Stone/Highlight`도 미리 배치되어 있으며 빈 칸에서는 Stone이 비활성이다. `Sidebar` 아래에는 대국 상태와 버튼이 있다. 게임 실행 중 그래픽 오브젝트를 생성하거나 Painter2D로 그리지 않는다. 기존 UI Toolkit 에셋과 프로젝트 전용 `Assets/Editor` 도구는 제거했다.
 
 사와 삼은 방향 및 구성 돌 집합으로 중복을 제거한다. 삼의 연장은 양끝이 열린 정확한 5목 완성 가능성과 연장 착수의 재귀 합법성을 확인한다. 즉시 승리 연장은 삼으로 세지 않는다. 규칙 판정에는 지역 캐시나 임의 재귀 깊이 제한을 사용하지 않는다.
 
 사람 착수도 독립 스냅샷에서 최대 2,000ms의 협력적 예산으로 처리한다. 판정과 다음 차례의 합법수 존재 확인이 모두 완료되어야 결과 스냅샷을 적용한다. 중단·취소·거부 시 실제 보드와 차례는 바뀌지 않는다. Unknown은 금수나 합법수 없음으로 취급하지 않으며, 자동 재시도를 하지 않는다.
+
+### 2026-12-05 폰트 교체 검증
+
+Noto Sans CJK 2.004의 `07_NotoSansCJKkr.zip`에서 Regular OTF와 LICENSE만 원문 추출했고 두 파일의 SHA-256이 ZIP 엔트리와 일치한다. Unity가 신규 메타데이터를 생성했다. SampleScene의 UGUI Text 53곳은 폰트 GUID만 교체했으며 옛 폰트 경로·GUID는 소스 검색에서 발견되지 않았다.
+
+이번 실행: Unity 6000.3.23f1의 임시 프로젝트 복사본으로 Windows x64 빌드 성공 (`Logs/NotoFontBuild.log`). 빌드 StreamingAssets의 라이선스 원문 해시 일치. Windows 실행 화면에서 초기 한글 상태 문구, AI 대국 토글의 켜짐·꺼짐, 새 대국 버튼 표시 확인. 에디터 Play Mode는 사용자 입력 감지로 화면 조작이 차단되어 미검증이며, 재시도 버튼은 오류 복구 상태를 재현하지 않아 실제 표시 미검증. 과거 AI·규칙 검증 결과와 별개인 폰트 교체 검증이다.
 
 ## 검증 근거
 
