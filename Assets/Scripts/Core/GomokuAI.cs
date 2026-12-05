@@ -192,7 +192,29 @@ namespace EliteGomoku
         // 실제 게임과 분리한 스냅샷의 고정 깊이 최선 착수 반환
         public SearchResult FindBestMove(GomokuBoard snapshot, int depth, CandidatePolicy policy = CandidatePolicy.Selective,
             RuleBudget budget = null, CancellationToken token = default,
-            SearchAlgorithm algorithm = SearchAlgorithm.AlphaBeta, MoveOrdering ordering = MoveOrdering.Tactical)
+            SearchAlgorithm algorithm = SearchAlgorithm.AlphaBeta, MoveOrdering ordering = MoveOrdering.Tactical,
+            bool useTranspositionTable = false)
+        {
+            // 기존 호출은 기본 비활성 경로 유지
+            return FindBestMoveCore(snapshot, depth, policy, budget, token, algorithm, ordering, useTranspositionTable, null);
+        }
+
+
+        // 테스트와 측정 전용 호출 진단 수집
+        internal SearchResult FindBestMoveWithDiagnostics(GomokuBoard snapshot, int depth, CandidatePolicy policy,
+            bool useTranspositionTable, SearchDiagnostics diagnostics, RuleBudget budget = null,
+            CancellationToken token = default, SearchAlgorithm algorithm = SearchAlgorithm.AlphaBeta,
+            MoveOrdering ordering = MoveOrdering.Tactical)
+        {
+            // 테이블 자체를 외부에 남기지 않고 숫자 진단만 전달
+            return FindBestMoveCore(snapshot, depth, policy, budget, token, algorithm, ordering, useTranspositionTable, diagnostics);
+        }
+
+
+        // 공개 호출과 내부 진단이 공유하는 독립 탐색 수명
+        private static SearchResult FindBestMoveCore(GomokuBoard snapshot, int depth, CandidatePolicy policy,
+            RuleBudget budget, CancellationToken token, SearchAlgorithm algorithm, MoveOrdering ordering,
+            bool useTranspositionTable, SearchDiagnostics diagnostics)
         {
             // 잘못된 설정은 호출 경계에서 명시적으로 거부
             if (snapshot == null || depth < 1 || depth > MaxDepth || !Enum.IsDefined(typeof(CandidatePolicy), policy) ||
@@ -205,10 +227,17 @@ namespace EliteGomoku
             budget = budget ?? new RuleBudget(token: token);
             long nodes = 0;
             int move = -1;
+            TranspositionTable table = null;
 
             try
             {
                 // 호출별 독립 재귀 버퍼와 예산 사용
+                if (useTranspositionTable && algorithm == SearchAlgorithm.AlphaBeta)
+                {
+                    Check(budget, token);
+                    table = new TranspositionTable();
+                }
+
                 var buffers = new int[depth + 1][];
                 var orderingScores = new int[depth + 1][];
 
@@ -219,7 +248,7 @@ namespace EliteGomoku
                 }
 
                 int score = Search(board, depth, 0, -PositionEvaluator.Infinity, PositionEvaluator.Infinity,
-                    policy, algorithm, ordering, budget, token, buffers, orderingScores, ref nodes, out move);
+                    policy, algorithm, ordering, budget, token, buffers, orderingScores, table, ref nodes, out move);
                 SearchStatus status = board.Outcome != GameOutcome.Ongoing || board.MoveCount == GomokuBoard.CellCount
                     ? SearchStatus.Terminal : move < 0 ? SearchStatus.NoLegalMove : SearchStatus.Completed;
                 return new SearchResult(status, move, score, depth, nodes, snapshot.SideToMove, snapshot.Version);
@@ -235,18 +264,33 @@ namespace EliteGomoku
                 // 복구 경계에 원인 보존 및 실제 보드 적용 금지
                 return new SearchResult(SearchStatus.Error, -1, 0, 0, nodes, snapshot.SideToMove, snapshot.Version, exception.ToString());
             }
+            finally
+            {
+                // 성공과 실패 모두 호출 전용 테이블을 버리고 카운터만 복사
+                if (diagnostics != null)
+                {
+                    diagnostics.Probes = table?.Probes ?? 0;
+                    diagnostics.Hits = table?.Hits ?? 0;
+                    diagnostics.ScoreCutoffs = table?.ScoreCutoffs ?? 0;
+                    diagnostics.Hints = table?.Hints ?? 0;
+                    diagnostics.Stores = table?.Stores ?? 0;
+                    diagnostics.TableBytes = table?.MemoryBytes ?? 0;
+                }
+            }
         }
 
 
         // 동일 후보의 Negamax와 창 반전 및 복원 후 컷오프를 사용하는 Alpha-Beta
         private static int Search(GomokuBoard board, int depth, int ply, int alpha, int beta, CandidatePolicy policy,
             SearchAlgorithm algorithm, MoveOrdering ordering, RuleBudget budget, CancellationToken token,
-            int[][] buffers, int[][] orderingScores, ref long nodes, out int bestMove)
+            int[][] buffers, int[][] orderingScores, TranspositionTable table, ref long nodes, out int bestMove)
         {
             // 취소와 규칙 예산을 종료 및 고비용 처리보다 먼저 확인
             bestMove = -1;
             Check(budget, token);
             nodes++;
+            int alphaOriginal = alpha;
+            int betaOriginal = beta;
 
             if (board.Outcome != GameOutcome.Ongoing || board.MoveCount == GomokuBoard.CellCount)
             {
@@ -267,10 +311,26 @@ namespace EliteGomoku
                 return -PositionEvaluator.Mate + ply;
             }
 
+            // 종료와 말단 및 후보 없음은 조회와 저장에서 제외
+            ulong context = TranspositionTable.Context(policy, ply == 0, ordering);
+            TranspositionTable.Entry entry = default;
+            bool hasEntry = table != null && table.TryGet(board.ZobristKey, context, out entry);
+
+            if (hasEntry && ply > 0 && policy == CandidatePolicy.FullReference && algorithm == SearchAlgorithm.AlphaBeta &&
+                table.TryScore(entry, depth, ply, alpha, beta, out int cachedScore))
+            {
+                return cachedScore;
+            }
+
             // 후보 선택 완료 후 순서만 변경하여 가지치기 전후 탐색 정책 유지
             if (ordering == MoveOrdering.Tactical && count > 1)
             {
                 OrderMoves(board, buffers[ply], count, orderingScores[ply], budget);
+            }
+
+            if (hasEntry && ordering == MoveOrdering.Tactical)
+            {
+                table.ApplyHint(buffers[ply], count, entry.BestMove);
             }
 
             int best = -PositionEvaluator.Infinity;
@@ -294,7 +354,7 @@ namespace EliteGomoku
                     int childAlpha = algorithm == SearchAlgorithm.AlphaBeta ? -beta : -PositionEvaluator.Infinity;
                     int childBeta = algorithm == SearchAlgorithm.AlphaBeta ? -alpha : PositionEvaluator.Infinity;
                     score = -Search(board, depth - 1, ply + 1, childAlpha, childBeta, policy, algorithm, ordering,
-                        budget, token, buffers, orderingScores, ref nodes, out _);
+                        budget, token, buffers, orderingScores, table, ref nodes, out _);
                 }
                 finally
                 {
@@ -319,6 +379,14 @@ namespace EliteGomoku
                         break;
                     }
                 }
+            }
+
+            // 모든 필요한 자식 완료 또는 정상 컷오프 이후에만 저장
+            if (table != null)
+            {
+                Check(budget, token);
+                BoundType bound = best <= alphaOriginal ? BoundType.Upper : best >= betaOriginal ? BoundType.Lower : BoundType.Exact;
+                table.Store(board.ZobristKey, context, depth, best, bestMove, bound, ply);
             }
 
             return best;
@@ -417,5 +485,19 @@ namespace EliteGomoku
 
             budget.Check();
         }
+    }
+
+    /// <summary>
+    /// 테이블 수명을 연장하지 않는 호출별 내부 측정 카운터
+    /// </summary>
+    internal sealed class SearchDiagnostics
+    {
+        // 탐색이 끝날 때 복사하는 숫자 진단
+        internal long Probes;
+        internal long Hits;
+        internal long ScoreCutoffs;
+        internal long Hints;
+        internal long Stores;
+        internal long TableBytes;
     }
 }

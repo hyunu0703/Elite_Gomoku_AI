@@ -246,7 +246,7 @@ namespace EliteGomoku.Tests
             MethodInfo search = typeof(GomokuAI).GetMethod("Search", BindingFlags.Static | BindingFlags.NonPublic);
             object[] arguments = { board, 2, 0, -PositionEvaluator.Infinity, PositionEvaluator.Infinity,
                 CandidatePolicy.FullReference, SearchAlgorithm.AlphaBeta, MoveOrdering.Tactical,
-                new RuleBudget(), CancellationToken.None, moves, scores, 0L, -1 };
+                new RuleBudget(), CancellationToken.None, moves, scores, new TranspositionTable(16), 0L, -1 };
             AssertUnchanged(board, () =>
             {
                 TargetInvocationException exception = Assert.Throws<TargetInvocationException>(() => search.Invoke(null, arguments));
@@ -411,7 +411,7 @@ namespace EliteGomoku.Tests
 
 
         // 반복 무늬에서 고정 시드로 여섯 빈 칸을 선택한 합성 국면 생성
-        private static byte[] SeededDensePosition(int seed)
+        internal static byte[] SeededDensePosition(int seed)
         {
             var cells = new byte[225];
 
@@ -439,7 +439,7 @@ namespace EliteGomoku.Tests
 
 
         // 반환 착수의 값을 좁은 창 없이 다시 구해 경계 동점 오류 검출
-        private static int ScoreChosenMove(GomokuBoard original, int move, int depth, CandidatePolicy policy)
+        internal static int ScoreChosenMove(GomokuBoard original, int move, int depth, CandidatePolicy policy)
         {
             GomokuBoard board = original.Clone();
             MoveVerdict verdict = board.TryPlay(move);
@@ -449,7 +449,7 @@ namespace EliteGomoku.Tests
 
 
         // 완전 모드는 독립 Minimax 및 선택적 모드는 같은 후보의 완전 재귀 사용
-        private static int ReferenceScore(GomokuBoard board, int depth, int ply, CandidatePolicy policy)
+        internal static int ReferenceScore(GomokuBoard board, int depth, int ply, CandidatePolicy policy)
         {
             if (board.Outcome == GameOutcome.Draw || (board.Outcome == GameOutcome.Ongoing && board.MoveCount == 225))
             {
@@ -597,7 +597,7 @@ namespace EliteGomoku.Tests
 
 
         // 좌표 원문에서 색상과 차례를 가진 합성 국면 구성
-        private static GomokuBoard Position(string black, string white, Stone side)
+        internal static GomokuBoard Position(string black, string white, Stone side)
         {
             var cells = new byte[225];
             string[] groups = { black, white };
@@ -616,11 +616,13 @@ namespace EliteGomoku.Tests
 
 
         // 호출 전후 돌과 모든 진행 메타데이터 및 기존 Undo 이력 비교
-        private static void AssertUnchanged(GomokuBoard board, Action action)
+        internal static void AssertUnchanged(GomokuBoard board, Action action)
         {
             GomokuBoard before = board.Clone();
             action();
             PositionEvaluatorTests.AssertCaches(board);
+            Assert.That(board.ZobristKey, Is.EqualTo(before.ZobristKey));
+            Assert.That(board.ZobristKey, Is.EqualTo(board.RecomputeZobristKey()));
             CollectionAssert.AreEqual(before.CopyCells(), board.CopyCells());
             Assert.That(board.SideToMove, Is.EqualTo(before.SideToMove));
             Assert.That(board.Outcome, Is.EqualTo(before.Outcome));
@@ -631,6 +633,8 @@ namespace EliteGomoku.Tests
             Assert.That(after.Undo(), Is.EqualTo(before.Undo()));
             CollectionAssert.AreEqual(before.CopyCells(), after.CopyCells());
             PositionEvaluatorTests.AssertCaches(after);
+            Assert.That(after.ZobristKey, Is.EqualTo(before.ZobristKey));
+            Assert.That(after.ZobristKey, Is.EqualTo(after.RecomputeZobristKey()));
         }
     }
 }

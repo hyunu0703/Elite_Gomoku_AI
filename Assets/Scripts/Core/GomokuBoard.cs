@@ -19,6 +19,12 @@ namespace EliteGomoku
         public const int CellCount = Size * Size;
         public const int Center = 7 * Size + 7;
 
+        // 결정적 돌 키와 백 차례 및 렌주 중앙 첫 수 문맥
+        private static readonly ulong[] StoneKeys = new ulong[CellCount * 2];
+        private static readonly ulong WhiteTurnKey;
+        private static readonly ulong RuleOpeningKey;
+        internal ulong ZobristKey { get; private set; }
+
         // 돌 배치와 착수 이력
         private readonly byte[] cells = new byte[CellCount];
         private readonly UndoState[] history = new UndoState[CellCount];
@@ -52,6 +58,55 @@ namespace EliteGomoku
         public long Version { get; private set; }
         public Stone this[int index] => (Stone)cells[index];
 
+        // 고정 순서의 SplitMix64 키 생성
+        static GomokuBoard()
+        {
+            // 칸별 흑 백 이후 차례와 문맥 순서 유지
+            ulong state = 0x9E3779B97F4A7C15UL;
+
+            for (int index = 0; index < StoneKeys.Length; index++)
+            {
+                StoneKeys[index] = NextKey(ref state);
+            }
+
+            WhiteTurnKey = NextKey(ref state);
+            RuleOpeningKey = NextKey(ref state);
+        }
+
+
+        // 명세의 unchecked 64비트 결정적 생성
+        private static ulong NextKey(ref ulong state)
+        {
+            // 런타임 오버플로 설정과 무관한 모듈러 산술
+            unchecked
+            {
+                state += 0x9E3779B97F4A7C15UL;
+                ulong value = state;
+                value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9UL;
+                value = (value ^ (value >> 27)) * 0x94D049BB133111EBUL;
+                return value ^ (value >> 31);
+            }
+        }
+
+
+        // 테스트 비교용 실제 돌과 차례의 전체 해시 재계산
+        internal ulong RecomputeZobristKey()
+        {
+            // 증분 키와 다른 파생 캐시를 읽지 않는 독립 계산
+            ulong key = RuleOpeningKey ^ (SideToMove == Stone.White ? WhiteTurnKey : 0UL);
+
+            for (int index = 0; index < CellCount; index++)
+            {
+                if (cells[index] != 0)
+                {
+                    key ^= StoneKeys[index * 2 + cells[index] - 1];
+                }
+            }
+
+            return key;
+        }
+
+
         // 기본 빈 보드 생성
         public GomokuBoard() : this(true)
         {
@@ -66,6 +121,7 @@ namespace EliteGomoku
             if (initialize)
             {
                 RebuildCaches();
+                ZobristKey = RecomputeZobristKey();
             }
         }
 
@@ -81,6 +137,7 @@ namespace EliteGomoku
                 MoveCount = MoveCount,
                 LastMove = LastMove,
                 Version = Version,
+                ZobristKey = ZobristKey,
                 historyCount = historyCount
             };
             Array.Copy(cells, copy.cells, CellCount);
@@ -135,6 +192,7 @@ namespace EliteGomoku
                 // 독립 규칙 판정 완료 후 진행 상태 변경
                 Stone played = SideToMove;
                 cells[index] = (byte)played;
+                ZobristKey ^= StoneKeys[index * 2 + (int)played - 1] ^ WhiteTurnKey;
                 MoveCount++;
                 LastMove = index;
                 SideToMove = played == Stone.Black ? Stone.White : Stone.Black;
@@ -226,6 +284,7 @@ namespace EliteGomoku
             }
 
             board.RebuildCaches();
+            board.ZobristKey = board.RecomputeZobristKey();
             return board;
         }
 
@@ -448,6 +507,7 @@ namespace EliteGomoku
         private void Restore(UndoState state)
         {
             // 상태 변경 API의 단일 복원 경로
+            ZobristKey ^= StoneKeys[state.Index * 2 + (int)state.Side - 1] ^ WhiteTurnKey;
             cells[state.Index] = 0;
             UpdateNeighbors(state.Index, -1);
             UpdateLines(state.Index);

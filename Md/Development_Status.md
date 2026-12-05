@@ -2,7 +2,7 @@
 
 - 기준일: 2026-12-05
 - 개발 기준: 루트 `AGENTS.md`, 알고리즘 설계서 14장 구현 순서, C# 코딩 규칙 및 Unity 설계 규칙
-- 현재 범위: 1단계 로컬 2인 대국, 2단계 패턴 참조 분류·평가, 3단계 후보 생성·기본 Negamax, 4단계 Alpha-Beta·탐색 정렬, 5단계 착수·복원 증분 캐시와 LUT
+- 현재 범위: 1단계 로컬 2인 대국, 2단계 패턴 참조 분류·평가, 3단계 후보 생성·기본 Negamax, 4단계 Alpha-Beta·탐색 정렬, 5단계 착수·복원 증분 캐시와 LUT, 6단계 Zobrist 해시와 TT
 - AI 착수 탐색: 고정 깊이 순수 C# API와 가지치기/정렬 비교 모드 구현. 화면 AI 턴 연결·강함 측정은 미수행
 
 AI 활용 이력은 [AI 사용 기록](Development_Records/AI_Usage_Log.md) 한 파일에 게임 기능 구현·수정 작업의 지시 대화와 AI 작업 내용을 문장으로 요약한다. 현재 문서는 구현·검증 범위를 관리한다. 검증 자료 보관용 폴더는 별도로 만들지 않는다.
@@ -11,10 +11,11 @@ AI 활용 이력은 [AI 사용 기록](Development_Records/AI_Usage_Log.md) 한 
 
 | 파일 | 책임과 동작 |
 | --- | --- |
-| `Assets/Scripts/Core/GomokuBoard.cs` | 225칸, 중앙 첫 수, 교대 착수, 종료 입력 차단, 착수와 복원, 독립 스냅샷, 거리 2 후보·방향별 패턴·잠재력 집계·즉시 승리 증분 캐시 |
+| `Assets/Scripts/Core/GomokuBoard.cs` | 225칸, 중앙 첫 수, 교대 착수, 종료 입력 차단, 착수와 복원, 독립 스냅샷, 거리 2 후보·방향별 패턴·잠재력 집계·즉시 승리 증분 캐시와 64비트 Zobrist 키 |
 | `Assets/Scripts/Core/RenjuRules.cs` | 흑 정확한 5목, 백 5목 이상, 승리 우선, 장목·사사·재귀 삼삼, 예산 중단 시 Unknown |
 | `Assets/Scripts/Core/PositionEvaluator.cs` | 65,536개 기하학적 LUT, 증분 정적 평가와 전체 재계산 참조, 합법 후속 완성점·연장에 기반한 후보 정렬 정보와 필터 없는 참조 경로 |
 | `Assets/Scripts/Core/GomokuAI.cs` | 정확한 합법 후보, 선택적/완전 참조 정책, 스냅샷 기반 고정 깊이 Negamax/Alpha-Beta와 후보 확정 후 정렬, 완료·종료·중단·취소·오류 구분 |
+| `Assets/Scripts/Core/TranspositionTable.cs` | 호출 전용 고정 슬롯 TT, 전체 키·정책 문맥, 깊이·경계·메이트 거리 정규화와 후보 힌트 |
 | `Assets/Scripts/Runtime/GomokuGame.cs` | 실제 보드 소유, 작업 스레드 판정, 게임·작업·턴·버전 문맥 확인, 재시작과 취소 및 이전 결과 폐기 |
 | `Assets/Scripts/Runtime/GomokuView.cs` | 씬에 직렬화된 UI 참조 검증, 착수 버튼 입력 전달, 텍스트와 돌의 색상·활성 상태 및 마지막 수 표식 갱신 |
 | `Assets/Scenes/SampleScene.unity` | Canvas, 대국판과 격자·화점·좌표, 225개 착수 칸과 돌, 상태 표시, 재시도·새 대국 버튼, Input System EventSystem |
@@ -61,7 +62,7 @@ Play Mode는 실제 씬을 로드하여 직렬화 참조, 중복 입력 잠금, 
 
 작업 지시와 수행 내용 요약은 [3단계 AI 활용 기록](Development_Records/AI_Usage_Log.md)에 보관한다.
 
-`GomokuAI.CollectCandidates`는 자신의 즉시 승리와 유일한 합법 차단점을 우선한다. 그 외에는 검증된 전술 공격·반격을 보존하고 거리 2 일반 후보를 루트 32개·내부 16개까지 선택한다. 같은 점수는 인덱스로 결정한다. 완전 참조 모드는 중앙 첫 수 제약을 유지하면서 거리·개수·전술 후보 축소를 해제해 전체 합법수를 생성한다. 후보가 없다는 판정은 전체 합법성 확인 후에만 반환한다. 3단계 당시에는 전체 재계산을 사용했다. 5단계부터 기하학적 파생 자료에 증분 캐시를 사용하며 최종 금수는 요청 시 판정한다. TT는 아직 없다.
+`GomokuAI.CollectCandidates`는 자신의 즉시 승리와 유일한 합법 차단점을 우선한다. 그 외에는 검증된 전술 공격·반격을 보존하고 거리 2 일반 후보를 루트 32개·내부 16개까지 선택한다. 같은 점수는 인덱스로 결정한다. 완전 참조 모드는 중앙 첫 수 제약을 유지하면서 거리·개수·전술 후보 축소를 해제해 전체 합법수를 생성한다. 후보가 없다는 판정은 전체 합법성 확인 후에만 반환한다. 3단계 당시에는 전체 재계산을 사용했다. 5단계부터 기하학적 파생 자료에 증분 캐시를 사용하며 최종 금수는 요청 시 판정한다. 3단계 당시 TT는 없었고, 아래 6단계에서 선택적으로 추가했다.
 
 3단계 도입 당시 `FindBestMove`는 입력 스냅샷을 한 번 복제하고 자식 착수는 기존 `TryPlay`와 `Undo`를 사용한다. 모든 선택 후보를 탐색하는 기본 Negamax를 구현했다. 이 모드는 4단계에서도 비교 기준으로 유지한다. 승리 거리를 점수에 반영하고 깊이 경계에서도 즉시 승리와 합법수 부재를 전수 검사한다. 추가 연속 전술 확장은 후속 단계다. 원본은 바꾸지 않으며 중단된 깊이의 부분 결과는 폐기한다. 고정 깊이 1~64를 명시해 호출하며 자동 반복 심화·fallback은 아직 없다.
 
@@ -73,7 +74,7 @@ Play Mode는 실제 씬을 로드하여 직렬화 참조, 중복 입력 잠금, 
 
 `FindBestMove`의 기본 탐색은 `SearchAlgorithm.AlphaBeta`와 `MoveOrdering.Tactical`이다. `algorithm: SearchAlgorithm.Negamax, ordering: MoveOrdering.None`으로 가지치기와 후보 확정 이후의 추가 정렬을 끌 수 있다. 후보 범위의 `CandidatePolicy.Selective/FullReference`는 이 옵션과 별개이며, 점수 비교는 같은 후보 정책·깊이·평가에서 수행한다. FullReference+Negamax는 전체 합법수의 가지치기 없는 기준 탐색이다.
 
-Alpha-Beta는 자식 창을 `[-beta,-alpha]`로 반전하고 착수 복원 후 컷오프한다. 정렬은 이미 확정된 후보의 순서만 바꾸며 즉시 승리·상대 승리점 차단·검증된 공격/반격 점수 순이다. 같은 정렬 점수는 인덱스 순서, 탐색 점수 동점은 먼저 찾은 최선 수를 유지한다. 경계 동점을 정확한 동점으로 오해해 다른 수로 교체하는 오류를 피한다. 모드마다 최적 착수가 다를 수 있으나 검사한 점수와 반환 착수의 실제 값은 같다. TT/PV/Killer/History는 아직 없다.
+Alpha-Beta는 자식 창을 `[-beta,-alpha]`로 반전하고 착수 복원 후 컷오프한다. 정렬은 이미 확정된 후보의 순서만 바꾸며 즉시 승리·상대 승리점 차단·검증된 공격/반격 점수 순이다. 같은 정렬 점수는 인덱스 순서, 탐색 점수 동점은 먼저 찾은 최선 수를 유지한다. 경계 동점을 정확한 동점으로 오해해 다른 수로 교체하는 오류를 피한다. 모드마다 최적 착수가 다를 수 있으나 검사한 점수와 반환 착수의 실제 값은 같다. 4단계 당시 TT/PV/Killer/History는 없었다. TT는 아래 6단계에서 추가했고 나머지는 미구현이다.
 
 이번 최종 Unity 6000.3.23f1 Edit Mode는 81건 통과·실패/스킵 0, .NET SDK 10.0.401 하네스는 씬 배치 1건을 제외한 80건 통과·실패 0이다. 기존 67건 Unity 회귀와 신규 14건을 함께 재실행했다. 두 C# 파일의 해시가 일치하는 기존 임시 검증 프로젝트에서 컴파일·검사했다. 후보·알고리즘·정렬 교차 192개 실행, 비균일 전술 국면, 깊이4의 독립 Minimax, 반환 수 값 재탐색, 후보 집합 불변, 중단·예외 주입의 작업 보드 복원을 확인했다. 신규 Assets/meta와 씬·패키지·설정 변경은 없다.
 
@@ -86,7 +87,7 @@ Alpha-Beta는 자식 창을 `[-beta,-alpha]`로 반전하고 착수 복원 후 �
 
 패턴 LUT는 주변 ±4의 여덟 칸을 빈 칸·자기 돌·상대 돌·경계의 2비트로 인코딩한 65,536개 입력을 시작 시 한 번 생성한다. 중앙은 가상 자기 돌이며 결과는 기하학적 분류뿐이다. 착수·복원에서는 네 직선의 ±5까지만, 그중 바뀐 방향만 다시 계산한다. 중앙은 점유 상태가 바뀌므로 양색 네 방향을 모두 갱신한다. ±5는 흑 정확한 오목과 여섯째 돌의 의존 범위를 포함한다. 실제 승리 정보는 RenjuRules의 연속 길이 계산을 공유하며 LUT의 Five만으로 확정하지 않는다.
 
-`Evaluate`는 집계 총점으로 O(1) 조회하고 `PointPotential`은 교차점 캐시를 읽는다. `EvaluateFull`·`PointPotentialFull`·문자열 `ClassifyLine`은 캐시 없는 비교 기준으로 유지한다. 후보 생성은 활성 집합과 상대 즉시 승리 집합을 참조하되 실제 후보 합법성과 위협은 RenjuRules로 확인한다. `ScoreMove`는 삼·사의 기하학적 필요조건이 없는 후보만 후속 열거를 생략하며, `ScoreMoveFull`은 이 필터 없이 기존 전체 후속 수 열거를 유지한다. 최종 금수·진짜 삼·고득점 전술 MoveInfo는 지역 캐시에 저장하지 않는다. Unknown도 저장하지 않는다. Zobrist와 TT는 6단계 범위로 남겼다.
+`Evaluate`는 집계 총점으로 O(1) 조회하고 `PointPotential`은 교차점 캐시를 읽는다. `EvaluateFull`·`PointPotentialFull`·문자열 `ClassifyLine`은 캐시 없는 비교 기준으로 유지한다. 후보 생성은 활성 집합과 상대 즉시 승리 집합을 참조하되 실제 후보 합법성과 위협은 RenjuRules로 확인한다. `ScoreMove`는 삼·사의 기하학적 필요조건이 없는 후보만 후속 열거를 생략하며, `ScoreMoveFull`은 이 필터 없이 기존 전체 후속 수 열거를 유지한다. 최종 금수·진짜 삼·고득점 전술 MoveInfo는 지역 캐시에 저장하지 않는다. Unknown도 저장하지 않는다. 5단계 당시 Zobrist와 TT는 후속 6단계 범위로 남겼다.
 
 ### 이번 정확성 검증
 
@@ -98,7 +99,7 @@ Alpha-Beta는 자식 창을 `[-beta,-alpha]`로 반전하고 착수 복원 후 �
 
 LUT 65,536개 입력을 문자열 참조와 전수 비교하고 반사를 검사했다. 비대칭 경계 국면을 보드 회전·반사 8종으로 검사했다. 시드 501·502·503으로 각각 최대 60수의 합법 착수와 전부 Undo를 실행하고, 매 단계 및 복제·복제 Undo에서 모든 칸의 주변 참조 횟수·후보 집합·양색 네 방향 패턴·잠재력·양색 총점·최종 평가·즉시 승리 집합을 전체 재계산과 비교했다. 즉시 승리 집합은 LUT를 쓰지 않는 독립 렌주 참조기와 대조했다. 불일치는 없었다.
 
-추가로 네 방향의 ±5 갱신, 흑 장목과 백 승리 비대칭, 교차 방향 승리 우선, 밀집·경계 국면, 중복·범위 밖·금수·종료 입력, 취소, 백 착수 후 흑 합법수 확인의 모든 작업 예산 중단 지점, 기존 자식 탐색 예외 주입의 캐시 복원을 검사했다. 시드 506의 빈 보드와 무작위 국면 및 합성 전술에서 LUT 필터와 전체 전술 열거의 판정·위협 수·완성점 수·정렬 점수를 비교했다. 기존 완전 참조 Minimax의 말단 평가는 `EvaluateFull`을 사용하며 Alpha-Beta·정렬·후보 정책별 점수 회귀도 통과했다. 해시는 아직 미구현이므로 비교 대상이 아니다.
+추가로 네 방향의 ±5 갱신, 흑 장목과 백 승리 비대칭, 교차 방향 승리 우선, 밀집·경계 국면, 중복·범위 밖·금수·종료 입력, 취소, 백 착수 후 흑 합법수 확인의 모든 작업 예산 중단 지점, 기존 자식 탐색 예외 주입의 캐시 복원을 검사했다. 시드 506의 빈 보드와 무작위 국면 및 합성 전술에서 LUT 필터와 전체 전술 열거의 판정·위협 수·완성점 수·정렬 점수를 비교했다. 기존 완전 참조 Minimax의 말단 평가는 `EvaluateFull`을 사용하며 Alpha-Beta·정렬·후보 정책별 점수 회귀도 통과했다. 5단계 당시 해시는 미구현이었으므로 당시 비교 대상이 아니었다.
 
 ### 이번 제한된 성능 측정
 
@@ -117,11 +118,76 @@ LUT 65,536개 입력을 문자열 참조와 전수 비교하고 반사를 검사
 
 하네스는 기존 생성 폴더 용도의 `Temp/StageFiveBenchmark/Program.cs`와 `Bench.csproj`이며 별도 검증 자료 폴더를 만들지 않았다. `BaseCore`는 위 커밋의 Core 소스를 `git show`로 추출한 것이다. `DOTNET_TieredCompilation=0`을 설정하고 `dotnet build Temp/StageFiveBenchmark/Bench.csproj -c Release --no-incremental -p:CoreRoot=BaseCore` 후 DLL에 `baseline` 인수를 주어 실행했다. 이어 같은 명령에서 CoreRoot 옵션을 빼고 빌드해 `incremental` 인수로 실행했다. 원시 5개 표본·225칸 입력·결과는 `Logs/StageFiveBaselineBenchmark.log`와 `Logs/StageFiveIncrementalBenchmark.log`, 빌드 출력은 `Logs/StageFiveBenchmarkBuild.log`에 남겼다. Temp·Logs는 생성물로 Git에 포함하지 않는다.
 
+## 6단계 Zobrist 해시와 TT (2026-12-05)
+
+작업 지시와 반영 내용은 [6단계 AI 활용 기록](Development_Records/AI_Usage_Log.md#zobrist-해시와-tt-2026-12-05)에 기록했다. 아래는 이번 실행 결과이며 위 1~5단계 수치와 실행 환경은 과거 이력이다. 첨부 지시서 기준 HEAD `c7da54d`와 현재 코드의 전제가 일치하고 6단계가 미구현인 것을 확인한 뒤 작업했다.
+
+### 구현 범위와 점수 계약
+
+- 보드 키는 지정된 SplitMix64 초기 상태와 생성 순서의 돌 450개·백 차례·렌주 중앙 첫 수 문맥으로 구성한다. 착수와 단일 복원 경로에서 같은 키를 XOR하고, Clone은 키를 복사하며 FromPosition과 빈 보드만 전체 계산한다. `RecomputeZobristKey`는 실제 돌과 차례만 읽는 테스트 비교 경로다.
+- `FindBestMove` 마지막 선택 인자 `useTranspositionTable = false`로 기존 호출과 기본 동작을 유지한다. Alpha-Beta의 on 호출마다 독립 테이블을 생성하며 off와 Negamax는 테이블을 만들거나 조회하지 않는다. 보드·AI 인스턴스나 정적 필드에 테이블을 남기지 않는다.
+- 524,288개 고정 슬롯의 전체 64비트 키와 규칙/오프닝·평가·후보 버전, 후보 정책, 루트/내부, 정렬, 거리·상한, 확장 없음·예산 0 문맥을 비교한다. 깊이 우선 교체와 동깊이 Exact 보존, Occupied로 키 0 저장, 메이트 거리 정규화, 센티널 저장 거부를 적용한다.
+- 루트는 TT 점수로 건너뛰지 않는다. 내부 FullReference는 같은 남은 깊이의 Exact 또는 기존 창의 컷오프를 증명하는 Lower/Upper만 사용한다. 그 외 경계로 창을 좁히지 않는다. Selective는 점수 재사용 없이 확정 합법 후보 안의 수를 Tactical 정렬 후 앞으로 옮기는 힌트만 허용한다. None은 순서를 유지한다.
+- 자식의 finally 복원과 저장 직전 예산 확인을 거친 완료 노드만 저장한다. 중단·취소·예외는 부분 착수와 점수를 폐기한다. 호출 종료 시 숫자 진단만 복사하고 테이블은 남기지 않는다. 반복 심화, 시간 정책, Runtime/UI, 규칙·평가·후보 기준은 변경하지 않았다.
+
+### 이번 정확성 검증
+
+| 실행 | 실제 결과 | 원본 근거 |
+| --- | --- | --- |
+| Unity 6000.3.23f1 컴파일·Edit Mode | 116건 통과, 실패·스킵 0; 기존 93건 + 신규 23건 | `Logs/StageSixEditModeResults.xml`, `Logs/StageSixEditMode.log` |
+| Unity 6000.3.23f1 Play Mode | 기존 4건 통과, 실패·스킵 0 | `Logs/StageSixPlayModeResults.xml`, `Logs/StageSixPlayMode.log` |
+| .NET SDK 10.0.402 / 10.0.13 Release 보조 검사 | 115건 통과, 실패·스킵 0; Unity 씬 직렬화 1건 제외 | `Logs/StageSixDotNetResults.xml`, `Logs/StageSixDotNet.log` |
+
+원본의 기존 설정 변경과 실행 중인 Editor를 보존하기 위해 `Temp/StageSixUnity`에 Assets·Packages·ProjectSettings를 복사하고 검증했다. 변경 C# 5개의 원본·복사본 SHA-256 일치 근거는 `Logs/StageSixSourceHashes.json`이다. 신규 meta 2개는 이 Unity가 생성한 파일을 복사했다. 원본의 기존 `ProjectSettings/EditorBuildSettings.asset`와 `ProjectSettings/ProjectSettings.asset`은 시작 시 해시와 동일하며, 그 밖의 허용 목록 밖 추적 파일은 변경하지 않았다.
+
+실행 명령은 아래와 같다. Unity는 PowerShell `Start-Process -WindowStyle Hidden`으로 실행했으며 제한 환경에서 로그 없이 종료되는 문제 때문에 실행 권한을 확장했다. Unity 결과를 별도 .NET 결과로 대체하지 않았다.
+
+```powershell
+$unity = 'C:\Program Files\Unity\Hub\Editor\6000.3.23f1\Editor\Unity.exe'
+# 아래 인수로 Start-Process 실행, 모든 상대 경로는 저장소 루트 기준
+& $unity -batchmode -nographics -projectPath "$PWD/Temp/StageSixUnity" -runTests -testPlatform EditMode -assemblyNames EliteGomoku.EditModeTests -testResults "$PWD/Logs/StageSixEditModeResults.xml" -logFile "$PWD/Logs/StageSixEditMode.log"
+& $unity -batchmode -nographics -projectPath "$PWD/Temp/StageSixUnity" -runTests -testPlatform PlayMode -assemblyNames EliteGomoku.PlayModeTests -testResults "$PWD/Logs/StageSixPlayModeResults.xml" -logFile "$PWD/Logs/StageSixPlayMode.log"
+dotnet run --project Temp/StageSixChecks/Checks.csproj -c Release --no-restore
+```
+
+- H1: 명세 순서의 빈 보드·중앙·백 착수 고정 키, 차례 차이, 합법 순서 교환, Clone·복제 Undo·전체 Undo를 확인했다.
+- H2: 시드 601·602·603에서 최대 60수 또는 종료까지 매 착수·역순 Undo의 해시·진행 상태와 기존 전체 재계산/독립 참조 기반 후보·패턴·집계 검사를 수행했다. 원본·복제에 다른 착수를 적용하는 키 독립성도 확인했다.
+- H3: 범위 밖·중복·흑 금수·종료 후 입력, 가상 규칙·전술 질의, 취소, 백 착수 후 흑 합법수 확인의 모든 예산 중단 지점에서 해시와 상태를 검사했다. 기존 자식 예외 주입 회귀에도 해시 검사를 추가했다.
+- T1~T2: 키 0·빈 슬롯·같은 슬롯의 다른 키, 깊이·Exact 교체, 문맥 구성 요소별 불일치, 깊이 불일치, Exact/Lower/Upper의 경계 포함 여부, 양음 메이트 거리와 일반 값·센티널을 검사했다.
+- T3~T4: Selective 힌트의 후보 집합·상대 순서 보존과 점수 컷오프 0, None 순서 불변, 금수·후보 밖·다른 문맥 힌트 무시를 확인했다. 흑/백·양 후보 정책·양 정렬·TT on/off의 작은 국면과 즉시 승리·유일 방어·금수 방어점의 승리 반격을 비교했다. FullReference는 기존 독립 Minimax, Selective는 같은 후보의 가지치기 없는 참조와 비교하고 반환 착수도 재평가했다.
+- T5: 전이 국면은 모든 칸을 `((x+2*y)%4<2)`이면 흑, 아니면 백으로 채우고 `37,73,103,115,147,199`를 비운 백 차례·깊이 5다. 합법 경로 `37→73→103→115`와 `103→73→37→115`가 종료 없이 같은 돌·차례·해시로 만나는 것을 고정했다. 실제 탐색은 조회 57·적중 10·동일 깊이 내부 점수 컷오프 10이며 off 121노드와 on 91노드의 결과·반환 착수 가치가 일치했다.
+- T6: 시간·작업 예산, 취소, 공개 Error 예외 주입, 자식 예외·작업 중단의 작업 보드·턴·해시 복원과 미완료 결과의 착수 -1·완료 깊이 0을 확인했다. 중단 루트 항목 미저장과 새 호출의 동일 진단 재현, 종료·합법수 없음의 조회·저장 생략도 검사했다.
+
+### 이번 TT off/on 제한 측정
+
+동일 AMD Ryzen 7 9800X3D / Windows build 10.0.26300 / x64 / .NET SDK 10.0.402·런타임 10.0.13 / Release / 단일 스레드 / `DOTNET_TieredCompilation=0`에서 비교했다. CPU·SDK 원본은 `Logs/StageSixMachine.log`다. 렌주 중앙 첫 수 규칙, 백 차례·FullReference·AlphaBeta·Tactical과 시간·작업 한도 없는 RuleBudget을 동일 적용했다. 5단계와 다른 머신/런타임이므로 과거 시간과 직접 비교하지 않는다.
+
+5단계의 밀집 깊이 3 국면은 반복 무늬에 시드 4107로 여섯 칸을 비운 동일 입력이며 T5는 그 입력의 깊이 5다. 각 깊이·모드별 준비 실행 1회 후 off/on 교대로 5회씩 실행했다. 표본 전 GC 수집은 측정 밖이며 한 번의 `FindBestMoveWithDiagnostics` 전체를 시간·현재 스레드 관리 할당 범위로 삼았다. 보드 복제·RuleBudget·TT 할당·숫자 진단을 포함하고 결과 출력은 제외했다. 실행 중인 검증용 Unity가 끝난 뒤 측정했다.
+
+| 깊이 / TT | 시간 중앙값 ms (최대) | 관리 할당 B | 노드 / NPS 중앙값 | 적중/조회 (적중률) | 점수 컷오프 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3 / off | 1.1039 (1.2193) | 383,112 | 45 / 40,764.6 | 0/0 (조회 없음) | 0 |
+| 3 / on | 1.2648 (1.6328) | 17,160,416 | 45 / 35,578.7 | 0/17 (0.00%) | 0 |
+| 5 / off | 2.0322 (2.2956) | 603,544 | 121 / 59,541.4 | 0/0 (조회 없음) | 0 |
+| 5 / on | 1.6928 (2.3204) | 17,303,808 | 91 / 53,757.1 | 10/57 (17.54%) | 10 |
+
+모든 표본은 Completed·점수 0·착수 73이며 완료 깊이는 입력 깊이와 같았다. 할당량은 각 모드의 5개 표본에서 동일했고 NPS는 표본별 값의 중앙값이다. 기본 TT의 실제 관리 Entry 크기는 32B, 배열 자료 영역은 16,777,216B(16MiB)다. 배열·테이블 객체 헤더는 이 자료 영역 값에서 제외하지만 위 탐색 할당량에는 포함한다. off는 테이블 메모리 0이다. 이 표본의 노드 감소나 시간으로 P95 2초·승률·실전 강함·다른 국면의 성능 향상을 보장하지 않는다.
+
+```powershell
+$env:DOTNET_TieredCompilation = '0'
+dotnet build Temp/StageSixBenchmark/Bench.csproj -c Release --no-restore --no-incremental
+dotnet Temp/StageSixBenchmark/bin/Release/net10.0/EliteGomoku.EditModeTests.dll
+```
+
+원시 20개 표본·225칸 입력·검색 설정은 `Logs/StageSixBenchmark.log`, 빌드 출력은 `Logs/StageSixBenchmarkBuild.log`에 있다. 원시 4수 경로 탐색 근거는 `Logs/StageSixFixture.log`다. 실행 도구는 이미 무시되는 `Temp/StageSixChecks`와 `Temp/StageSixBenchmark` 안에만 두고 검증 자료 폴더나 추적 기록 파일을 추가하지 않았다.
+
+필수 H1~H3·T1~T6와 Unity 두 테스트 어셈블리 및 A/B 측정의 실패·미실행 항목은 없다. 6단계 완료 기준인 동일 고정 깊이의 TT on/off 결과와 반환 착수 가치 일치를 확인했다. Unity Windows Release 플레이어 성능, 실제 사람 대국과 강함·P95 목표는 이번 단계의 필수 검증 밖이므로 실행하지 않았으며 미검증으로 남긴다. 후속은 7단계이며 이번에 구현하지 않았다.
+
 ## 남은 단계와 검증 한계
 
-- 다음 작업은 설계서 6단계 Zobrist와 TT
+- 다음 작업은 설계서 7단계 반복 심화·시간 제어·취소이며 이번 작업에서는 구현하지 않았다.
 - 이후: 반복 심화·시간 제어 및 실제 AI 턴 연결, VCF/VCT 순서
-- 기하학적 증분 캐시와 전체 재계산 비교는 5단계에서 수행했다. 해시·TT의 문맥·정책별 분리와 복원 비교는 도입 단계에서 수행한다.
+- 기하학적 증분 캐시와 전체 재계산 비교는 5단계에서 수행했다. 해시·TT의 문맥·정책별 분리와 복원 비교는 위 6단계에서 이번 실행으로 수행했다.
 - 금수 참조기는 별도 구현이지만 동일 문서에 기반한다. 알려진 외부 정답 문제군으로 규칙 검증 범위를 계속 확장해야 한다.
 - 재귀 판정의 할당 최소화와 성능 개선은 아직 수행하지 않았다. 제한 시간은 협력적 중단이며 엄격한 실시간 보장이 아니다.
 - Unity Windows Release 플레이어 빌드·배포, 실제 사람 대국, AI 강함과 실전 성능은 미검증이다. 위 .NET 국면별 측정과 구분한다.
