@@ -18,6 +18,9 @@ namespace EliteGomoku
         private long sectionDeadline = long.MaxValue;
         public long Checks { get; private set; }
         public long ElapsedMilliseconds => clock.ElapsedMilliseconds;
+        internal long ElapsedTicks => clock.ElapsedTicks;
+        internal bool SectionInterrupted { get; private set; }
+        internal bool GloballyInterrupted => token.IsCancellationRequested || clock.ElapsedMilliseconds >= milliseconds || Checks > maxChecks;
 
         // 하나의 절대 예산 생성
         public RuleBudget(int milliseconds = int.MaxValue, CancellationToken token = default, long maxChecks = long.MaxValue)
@@ -45,8 +48,16 @@ namespace EliteGomoku
             // 미완료를 확정 합법 또는 금수와 분리
             Checks++;
 
-            if (token.IsCancellationRequested || clock.ElapsedMilliseconds >= milliseconds || clock.ElapsedMilliseconds >= sectionDeadline || Checks > maxChecks)
+            SectionInterrupted = false;
+
+            if (token.IsCancellationRequested || clock.ElapsedMilliseconds >= milliseconds || Checks > maxChecks)
             {
+                throw new RuleInterruptedException();
+            }
+
+            if (clock.ElapsedMilliseconds >= sectionDeadline)
+            {
+                SectionInterrupted = true;
                 throw new RuleInterruptedException();
             }
         }

@@ -31,7 +31,7 @@ namespace EliteGomoku.Tests
                     GomokuAITests.AssertUnchanged(board, () =>
                     {
                         SearchResult expected = new GomokuAI().FindBestMove(board, depth);
-                        TimedSearchResult actual = new GomokuAI().FindTimedMove(board, targetMilliseconds: 2000, maxDepth: depth, useVcf: false);
+                        TimedSearchResult actual = new GomokuAI().FindTimedMove(board, targetMilliseconds: 2000, maxDepth: depth, useVcf: false, useVct: false, useTacticalExtension: false);
                         Assert.That(actual.Status, Is.EqualTo(SearchStatus.Completed));
                         Assert.That(actual.CompletedDepth, Is.EqualTo(depth));
                         Assert.That(actual.Score, Is.EqualTo(expected.Score));
@@ -59,15 +59,15 @@ namespace EliteGomoku.Tests
                     throw new RuleInterruptedException();
                 }
             };
-            TimedSearchResult complete = ai.FindTimedMove(board, maxDepth: 3, useVcf: false);
+            TimedSearchResult complete = ai.FindTimedMove(board, maxDepth: 3, useVcf: false, useVct: false, useTacticalExtension: false);
             Assert.That(complete.CompletedDepth, Is.EqualTo(1));
-            AssertNoMove(ai.FindTimedMove(board, maxChecks: 1, useVcf: false), SearchStatus.Unresolved);
+            AssertNoMove(ai.FindTimedMove(board, maxChecks: 1, useVcf: false, useVct: false, useTacticalExtension: false), SearchStatus.Unresolved);
 
             // 기본수 확정 이후와 검색 완료 이후 및 결과 보드 준비 이후의 중단
             foreach (string stage in new[] { "Fallback0", "Searched1", "Prepared1" })
             {
                 long checks = counts[stage];
-                TimedSearchResult stopped = new GomokuAI().FindTimedMove(board, maxDepth: 3, maxChecks: checks, useVcf: false);
+                TimedSearchResult stopped = new GomokuAI().FindTimedMove(board, maxDepth: 3, maxChecks: checks, useVcf: false, useVct: false, useTacticalExtension: false);
                 Assert.That(stopped.Status, Is.EqualTo(SearchStatus.Completed));
                 Assert.That(stopped.CompletedDepth, Is.Zero, stage);
                 Assert.That(stopped.Score, Is.Zero);
@@ -76,16 +76,16 @@ namespace EliteGomoku.Tests
             }
 
             // 완료 깊이 1의 전체 노드 수에서 다음 반복 진입 금지
-            TimedSearchResult limited = new GomokuAI().FindTimedMove(board, maxDepth: 3, maxNodes: complete.Nodes, useVcf: false);
+            TimedSearchResult limited = new GomokuAI().FindTimedMove(board, maxDepth: 3, maxNodes: complete.Nodes, useVcf: false, useVct: false, useTacticalExtension: false);
             Assert.That(limited.CompletedDepth, Is.EqualTo(1));
             Assert.That(limited.Nodes, Is.EqualTo(complete.Nodes));
             Assert.That(limited.Move, Is.EqualTo(complete.Move));
             Assert.That(limited.Score, Is.EqualTo(complete.Score));
-            TimedSearchResult partial = new GomokuAI().FindTimedMove(board, maxDepth: 3, maxNodes: complete.Nodes + 1, useVcf: false);
+            TimedSearchResult partial = new GomokuAI().FindTimedMove(board, maxDepth: 3, maxNodes: complete.Nodes + 1, useVcf: false, useVct: false, useTacticalExtension: false);
             Assert.That(partial.CompletedDepth, Is.EqualTo(1));
             Assert.That(partial.Nodes, Is.EqualTo(complete.Nodes + 1));
             TestContext.WriteLine("depth1 cumulative nodes=" + complete.Nodes);
-            Assert.That(new GomokuAI().FindTimedMove(board, targetMilliseconds: 0, useVcf: false).CompletedDepth, Is.Zero);
+            Assert.That(new GomokuAI().FindTimedMove(board, targetMilliseconds: 0, useVcf: false, useVct: false, useTacticalExtension: false).CompletedDepth, Is.Zero);
         }
 
 
@@ -120,7 +120,7 @@ namespace EliteGomoku.Tests
                             throw new RuleInterruptedException();
                         }
                     };
-                    probe.FindTimedMove(board, maxDepth: 3, useVcf: false);
+                    probe.FindTimedMove(board, maxDepth: 3, useVcf: false, useVct: false, useTacticalExtension: false);
                 }
 
                 ai.TimedCheckpoint = (stage, depth, budget) =>
@@ -130,7 +130,7 @@ namespace EliteGomoku.Tests
                         source.Cancel();
                     }
                 };
-                GomokuAITests.AssertUnchanged(board, () => AssertNoMove(ai.FindTimedMove(board, source.Token, maxDepth: 3, maxChecks: checkLimit, useVcf: false), SearchStatus.Cancelled));
+                GomokuAITests.AssertUnchanged(board, () => AssertNoMove(ai.FindTimedMove(board, source.Token, maxDepth: 3, maxChecks: checkLimit, useVcf: false, useVct: false, useTacticalExtension: false), SearchStatus.Cancelled));
             }
         }
 
@@ -141,32 +141,32 @@ namespace EliteGomoku.Tests
         {
             var cells = new byte[225];
             Array.Fill(cells, (byte)Stone.Black);
-            AssertNoMove(new GomokuAI().FindTimedMove(GomokuBoard.FromPosition(cells, Stone.Black), targetMilliseconds: 0, maxMilliseconds: 0), SearchStatus.Terminal);
+            AssertNoMove(new GomokuAI().FindTimedMove(GomokuBoard.FromPosition(cells, Stone.Black), targetMilliseconds: 0, maxMilliseconds: 0, useVct: false, useTacticalExtension: false), SearchStatus.Terminal);
             cells[112] = 0;
             GomokuBoard forbidden = GomokuBoard.FromPosition(cells, Stone.Black);
-            AssertNoMove(new GomokuAI().FindTimedMove(forbidden), SearchStatus.NoLegalMove);
-            AssertNoMove(new GomokuAI().FindTimedMove(forbidden, maxChecks: 1), SearchStatus.Unresolved);
+            AssertNoMove(new GomokuAI().FindTimedMove(forbidden, useVct: false, useTacticalExtension: false), SearchStatus.NoLegalMove);
+            AssertNoMove(new GomokuAI().FindTimedMove(forbidden, maxChecks: 1, useVct: false, useTacticalExtension: false), SearchStatus.Unresolved);
             var won = GomokuAITests.Position("3,7 4,7 5,7 6,7", "", Stone.Black);
             Assert.That(won.TryPlay(112), Is.EqualTo(MoveVerdict.Win));
-            AssertNoMove(new GomokuAI().FindTimedMove(won), SearchStatus.Terminal);
+            AssertNoMove(new GomokuAI().FindTimedMove(won, useVct: false, useTacticalExtension: false), SearchStatus.Terminal);
             var board = new GomokuBoard();
             var ai = new GomokuAI();
             ai.TimedCheckpoint = (stage, depth, budget) => throw new InvalidOperationException("injected stage seven error");
             GomokuAITests.AssertUnchanged(board, () =>
             {
-                TimedSearchResult result = ai.FindTimedMove(board);
+                TimedSearchResult result = ai.FindTimedMove(board, useVct: false, useTacticalExtension: false);
                 AssertNoMove(result, SearchStatus.Error);
                 StringAssert.Contains("injected stage seven error", result.Error);
             });
-            AssertNoMove(new GomokuAI().FindTimedMove(board, targetMilliseconds: 0, maxMilliseconds: 0), SearchStatus.Unresolved);
-            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(null));
-            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, targetMilliseconds: -1));
-            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, targetMilliseconds: 2, maxMilliseconds: 1));
-            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, maxMilliseconds: 2001));
-            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, maxDepth: 0));
-            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, maxDepth: 65));
-            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, maxNodes: 0));
-            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, maxChecks: 0));
+            AssertNoMove(new GomokuAI().FindTimedMove(board, targetMilliseconds: 0, maxMilliseconds: 0, useVct: false, useTacticalExtension: false), SearchStatus.Unresolved);
+            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(null, useVct: false, useTacticalExtension: false));
+            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, targetMilliseconds: -1, useVct: false, useTacticalExtension: false));
+            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, targetMilliseconds: 2, maxMilliseconds: 1, useVct: false, useTacticalExtension: false));
+            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, maxMilliseconds: 2001, useVct: false, useTacticalExtension: false));
+            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, maxDepth: 0, useVct: false, useTacticalExtension: false));
+            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, maxDepth: 65, useVct: false, useTacticalExtension: false));
+            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, maxNodes: 0, useVct: false, useTacticalExtension: false));
+            Assert.Throws<ArgumentException>(() => ai.FindTimedMove(board, maxChecks: 0, useVct: false, useTacticalExtension: false));
         }
 
 
@@ -183,7 +183,7 @@ namespace EliteGomoku.Tests
                     throw new InvalidOperationException("completed depth error");
                 }
             };
-            GomokuAITests.AssertUnchanged(board, () => AssertNoMove(ai.FindTimedMove(board), SearchStatus.Error));
+            GomokuAITests.AssertUnchanged(board, () => AssertNoMove(ai.FindTimedMove(board, useVct: false, useTacticalExtension: false), SearchStatus.Error));
         }
 
 

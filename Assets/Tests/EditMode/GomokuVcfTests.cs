@@ -90,7 +90,7 @@ namespace EliteGomoku.Tests
             var after = board.Clone();
             Assert.That(after.TryPlay(move), Is.EqualTo(MoveVerdict.Legal));
             CompareReference(after, Stone.Black, 5, ThreatStatus.NotProven);
-            var result = new GomokuAI().FindTimedMove(board);
+            var result = new GomokuAI().FindTimedMove(board, useVct: false, useTacticalExtension: false);
             Assert.That(result.Source, Is.EqualTo(TimedMoveSource.VcfDefense));
             Assert.That(result.Move, Is.EqualTo(move));
             Assert.That(result.NextBoard.SideToMove, Is.EqualTo(Stone.Black));
@@ -217,12 +217,12 @@ namespace EliteGomoku.Tests
         public void V5NoProofNoDefenseAndPreparedAbort()
         {
             var noProof = GomokuAITests.Position("7,7", "", Stone.White);
-            var result = new GomokuAI().FindTimedMove(noProof, maxDepth: 1);
+            var result = new GomokuAI().FindTimedMove(noProof, maxDepth: 1, useVct: false, useTacticalExtension: false);
             Assert.That(result.Source, Is.EqualTo(TimedMoveSource.Iterative));
             // 두 열린 사 준비를 동시에 막을 수 없는 흑 차례에서 패배를 선언하지 않는 확인
             var lost = GomokuAITests.Position("", "5,4 6,4 7,4 5,10 6,10 7,10", Stone.Black);
             var ai = new GomokuAI();
-            result = ai.FindTimedMove(lost, maxDepth: 1);
+            result = ai.FindTimedMove(lost, maxDepth: 1, useVct: false, useTacticalExtension: false);
             Assert.That(result.Status, Is.EqualTo(SearchStatus.Completed));
             Assert.That(result.Source, Is.Not.EqualTo(TimedMoveSource.VcfDefense));
             // 자기 증명 완료 후 결과 준비 중단은 기본수 조합만 보존
@@ -233,7 +233,7 @@ namespace EliteGomoku.Tests
                     throw new RuleInterruptedException();
                 }
             };
-            result = ai.FindTimedMove(GomokuAITests.Position("0,0", "3,7 4,7 5,7 6,7", Stone.White), maxDepth: 1);
+            result = ai.FindTimedMove(GomokuAITests.Position("0,0", "3,7 4,7 5,7 6,7", Stone.White), maxDepth: 1, useVct: false, useTacticalExtension: false);
             Assert.That(result.Source, Is.EqualTo(TimedMoveSource.Iterative));
             // 전체 작업 한도 소진 시 남은 구간과 무관하게 기본수 보존
             ai.TimedCheckpoint = (stage, depth, budget) =>
@@ -243,7 +243,7 @@ namespace EliteGomoku.Tests
                     throw new InvalidOperationException("VCF boundary fault");
                 }
             };
-            result = ai.FindTimedMove(noProof);
+            result = ai.FindTimedMove(noProof, useVct: false, useTacticalExtension: false);
             Assert.That(result.Status, Is.EqualTo(SearchStatus.Error));
             Assert.That(result.NextBoard, Is.Null);
             Assert.That(result.Error, Does.Contain("VCF boundary fault"));
@@ -256,7 +256,7 @@ namespace EliteGomoku.Tests
         {
             var board = GomokuAITests.Position("0,0", "3,7 4,7 5,7 6,7", Stone.White);
             var ai = new GomokuAI();
-            var result = ai.FindTimedMove(board);
+            var result = ai.FindTimedMove(board, useVct: false, useTacticalExtension: false);
             Assert.That(result.Source, Is.EqualTo(TimedMoveSource.VcfWin));
             Assert.That(result.CompletedDepth, Is.Zero);
             Assert.That(result.Score, Is.Zero);
@@ -265,7 +265,7 @@ namespace EliteGomoku.Tests
             CollectionAssert.AreEqual(replay.CopyCells(), result.NextBoard.CopyCells());
             Assert.That(result.NextBoard.Outcome, Is.EqualTo(GameOutcome.WhiteWin));
             // 노드 한도 소진은 기본수를 보존하고 필승 출처로 승격 금지
-            result = ai.FindTimedMove(GomokuAITests.Position("0,0", "5,7 6,7 7,7", Stone.White), maxNodes: 1);
+            result = ai.FindTimedMove(GomokuAITests.Position("0,0", "5,7 6,7 7,7", Stone.White), maxNodes: 1, useVct: false, useTacticalExtension: false);
             Assert.That(result.Source, Is.EqualTo(TimedMoveSource.Fallback));
             Assert.That(result.Nodes, Is.EqualTo(1));
             using (var source = new CancellationTokenSource())
@@ -277,7 +277,7 @@ namespace EliteGomoku.Tests
                         source.Cancel();
                     }
                 };
-                result = ai.FindTimedMove(board, source.Token);
+                result = ai.FindTimedMove(board, source.Token, useVct: false, useTacticalExtension: false);
                 Assert.That(result.Status, Is.EqualTo(SearchStatus.Cancelled));
                 Assert.That(result.NextBoard, Is.Null);
                 Assert.That(result.Source, Is.EqualTo(TimedMoveSource.None));
@@ -291,7 +291,7 @@ namespace EliteGomoku.Tests
                     budget.SetSectionDeadline(0);
                 }
             };
-            result = ai.FindTimedMove(board, maxDepth: 1);
+            result = ai.FindTimedMove(board, maxDepth: 1, useVct: false, useTacticalExtension: false);
             Assert.That(result.Source, Is.EqualTo(TimedMoveSource.Iterative));
             Assert.That(result.CompletedDepth, Is.EqualTo(1));
             Assert.That(ai.VcfStopReason, Does.StartWith("Aborted"));
@@ -312,9 +312,9 @@ namespace EliteGomoku.Tests
                     checks = budget.Checks;
                 }
             };
-            Assert.That(ai.FindTimedMove(board).Source, Is.EqualTo(TimedMoveSource.VcfWin));
+            Assert.That(ai.FindTimedMove(board, useVct: false, useTacticalExtension: false).Source, Is.EqualTo(TimedMoveSource.VcfWin));
             Assert.That(checks, Is.GreaterThan(0));
-            var limited = new GomokuAI().FindTimedMove(board, maxChecks: checks);
+            var limited = new GomokuAI().FindTimedMove(board, maxChecks: checks, useVct: false, useTacticalExtension: false);
             Assert.That(limited.Source, Is.EqualTo(TimedMoveSource.Fallback));
             Assert.That(limited.NextBoard, Is.Not.Null);
             using (var source = new CancellationTokenSource())
@@ -327,7 +327,7 @@ namespace EliteGomoku.Tests
                     }
                 };
                 var defense = GomokuAITests.Position("1,7 2,7 3,7 4,7", "0,7", Stone.White);
-                var result = ai.FindTimedMove(defense, source.Token);
+                var result = ai.FindTimedMove(defense, source.Token, useVct: false, useTacticalExtension: false);
                 Assert.That(result.Status, Is.EqualTo(SearchStatus.Cancelled));
                 Assert.That(result.Move, Is.EqualTo(-1));
                 Assert.That(result.NextBoard, Is.Null);
@@ -367,7 +367,7 @@ namespace EliteGomoku.Tests
                             Unity.Profiling.ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
 #endif
                         var watch = System.Diagnostics.Stopwatch.StartNew();
-                        var result = ai.FindTimedMove(positions[fixture], useVcf: useVcf);
+                        var result = ai.FindTimedMove(positions[fixture], useVcf: useVcf, useVct: false, useTacticalExtension: false);
                         double ms = watch.Elapsed.TotalMilliseconds;
                         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
                         long allocationCount = -1;

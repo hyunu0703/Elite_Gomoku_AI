@@ -221,7 +221,7 @@ namespace EliteGomoku.Tests
             Retry(game).onClick.Invoke();
             Assert.That(control.Requests.Count, Is.Zero);
             Assert.That(game.Snapshot.MoveCount, Is.EqualTo(1));
-            first.Completion.SetResult(new GomokuAI().FindTimedMove(first.Snapshot, targetMilliseconds: 0, maxMilliseconds: 0));
+            first.Completion.SetResult(new GomokuAI().FindTimedMove(first.Snapshot, targetMilliseconds: 0, maxMilliseconds: 0, useVct: false, useTacticalExtension: false));
             yield return WaitFor(() => control.Finished == 1);
             Assert.That(game.IsAiRecovery, Is.True);
             Assert.That(game.Snapshot.MoveCount, Is.EqualTo(1));
@@ -272,11 +272,11 @@ namespace EliteGomoku.Tests
                         var ai = new GomokuAI();
                         typeof(GomokuAI).GetField("TimedCheckpoint", BindingFlags.Instance | BindingFlags.NonPublic)
                             .SetValue(ai, (Action<string, int, RuleBudget>)((stage, depth, budget) => throw new InvalidOperationException("controlled Core error")));
-                        rejected = ai.FindTimedMove(request.Snapshot);
+                        rejected = ai.FindTimedMove(request.Snapshot, useVct: false, useTacticalExtension: false);
                     }
                     else if (failure == "Mismatch")
                     {
-                        rejected = new GomokuAI().FindTimedMove(new GomokuBoard(), targetMilliseconds: 0);
+                        rejected = new GomokuAI().FindTimedMove(new GomokuBoard(), targetMilliseconds: 0, useVct: false, useTacticalExtension: false);
                     }
                     else
                     {
@@ -285,7 +285,7 @@ namespace EliteGomoku.Tests
                         cells[112] = failure == "Terminal" ? (byte)Stone.Black : (byte)0;
                         var source = (GomokuBoard)typeof(GomokuBoard).GetMethod("FromPosition", BindingFlags.Static | BindingFlags.NonPublic)
                             .Invoke(null, new object[] { cells, Stone.Black });
-                        rejected = new GomokuAI().FindTimedMove(source);
+                        rejected = new GomokuAI().FindTimedMove(source, useVct: false, useTacticalExtension: false);
                     }
 
                     LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("AI result rejected:"));
@@ -473,7 +473,7 @@ namespace EliteGomoku.Tests
                         {
                             var ai = new GomokuAI();
                             var watch = System.Diagnostics.Stopwatch.StartNew();
-                            result = ai.FindTimedMove(input, useVcf: false);
+                            result = ai.FindTimedMove(input, useVcf: false, useVct: false, useTacticalExtension: false);
                             worker = watch.Elapsed.TotalMilliseconds;
                             stop = (string)typeof(GomokuAI).GetProperty("TimedStopReason", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ai);
                         });
@@ -489,7 +489,7 @@ namespace EliteGomoku.Tests
                         Func<GomokuBoard, CancellationToken, Task<TimedSearchResult>> work = (snapshot, token) =>
                         {
                             var ai = new GomokuAI();
-                            TimedSearchResult value = ai.FindTimedMove(snapshot, token, useVcf: false);
+                            TimedSearchResult value = ai.FindTimedMove(snapshot, token, useVcf: false, useVct: false, useTacticalExtension: false);
                             stop = (string)typeof(GomokuAI).GetProperty("TimedStopReason", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ai);
                             return Task.FromResult(value);
                         };
@@ -547,6 +547,47 @@ namespace EliteGomoku.Tests
             game.enabled = true;
             yield return WaitFor(() => measured);
             Assert.That(observed.Source, Is.EqualTo(TimedMoveSource.VcfWin));
+            Assert.That(observed.CompletedDepth, Is.Zero);
+            Assert.That(game.Snapshot.MoveCount, Is.EqualTo(input.MoveCount + 1));
+            Assert.That(game.Snapshot[observed.Move], Is.EqualTo(Stone.White));
+            Assert.That(game.Snapshot.Outcome, Is.EqualTo(GameOutcome.WhiteWin));
+            Assert.That(game.Snapshot.SideToMove, Is.EqualTo(Stone.Black));
+            game.TryPlayerMove(1);
+            Assert.That(game.Snapshot.MoveCount, Is.EqualTo(input.MoveCount + 1));
+        }
+
+
+        // 실제 엔진이 증명한 백 VCT 한 수의 씬 적용과 종료 확인
+        [UnityTest]
+        public IEnumerator VctResultAppliesOneWhiteStoneInScene()
+        {
+            GomokuGame game = Object.FindFirstObjectByType<GomokuGame>();
+            ModeToggle(game).isOn = true;
+            game.enabled = false;
+            // 흑 0,0 / 백 3,7~6,7 / 백 차례의 한 수 승리 합성 국면
+            var cells = new byte[225];
+            cells[0] = (byte)Stone.Black;
+
+            for (int x = 3; x <= 6; x++)
+            {
+                cells[7 * 15 + x] = (byte)Stone.White;
+            }
+
+            var input = (GomokuBoard)typeof(GomokuBoard).GetMethod("FromPosition", BindingFlags.Static | BindingFlags.NonPublic)
+                .Invoke(null, new object[] { cells, Stone.White });
+            SetField(game, "board", input);
+            TimedSearchResult observed = default;
+            bool measured = false;
+            SetField(game, "aiMeasured", (Action<TimedSearchResult, double, double>)((value, work, applied) =>
+            {
+                observed = value;
+                measured = true;
+            }));
+            SetField(game, "aiWork", (Func<GomokuBoard, CancellationToken, Task<TimedSearchResult>>)((snapshot, token) =>
+                Task.Run(() => new GomokuAI().FindTimedMove(snapshot, token, useVcf: false), token)));
+            game.enabled = true;
+            yield return WaitFor(() => measured);
+            Assert.That(observed.Source, Is.EqualTo(TimedMoveSource.VctWin));
             Assert.That(observed.CompletedDepth, Is.Zero);
             Assert.That(game.Snapshot.MoveCount, Is.EqualTo(input.MoveCount + 1));
             Assert.That(game.Snapshot[observed.Move], Is.EqualTo(Stone.White));
@@ -651,7 +692,7 @@ namespace EliteGomoku.Tests
                     {
                         Snapshot = snapshot,
                         Token = token,
-                        Prepared = new GomokuAI().FindTimedMove(snapshot, targetMilliseconds: 0)
+                        Prepared = new GomokuAI().FindTimedMove(snapshot, targetMilliseconds: 0, useVct: false, useTacticalExtension: false)
                     };
                     Requests.Enqueue(pending);
                     return pending.Completion.Task;
