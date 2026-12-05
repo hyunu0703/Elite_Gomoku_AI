@@ -409,3 +409,128 @@ git diff --check
 ~~~
 
 이번 9단계 보완의 위 필수 회귀는 통과했다. **필수 검증을 통과한 뒤에만 10단계로 넘어갈 수 있으며**, 이번 요청에서는 10단계에 진입하지 않았다. 실제 기보 재현·수동 사람 대국·Release 플레이어·100문제 해결률·승률·P95 검증은 미실행이다. 커밋·푸시는 하지 않았다.
+
+
+## 10단계 PVS·Killer·History — 성능 승인 미완료 (2026-12-05)
+
+시작 HEAD는 작업서 기준과 같은 `4bb86342da3b3903943a5e0f3de517572f0518b1`이고 시작 작업 트리는 깨끗했다. 로컬 소스에 백 첫 수 H8→I8 패치가 없어 새로 적용하지 않았다. 기존 오프닝 회귀는 유지했다. 아래는 이번 실행이며 앞 절의 과거 검증과 구분한다. 기능 기록은 [선택적 PVS·Killer·History](Development_Records/AI_Usage_Log.md#선택적-pvskillerhistory-2026-12-05)를 따른다.
+
+### 반영 범위와 기본 설정
+
+- `GomokuAI.cs`: `FindBestMove`와 `FindTimedMove` 끝에 `usePvs=false`, `useKillerHistory=false` 추가. 첫 자식 전체 창, 이후 폭 1 창 시험, alpha 초과·beta 미만일 때 같은 착수 안에서 전체 창 재탐색. 폭 1 창과 경계 동점은 재탐색하지 않는다. 중단·취소·예외는 기존 복원과 완료 반복 정책으로 전파한다.
+- `SearchHeuristics.cs`: 호출마다 독립인 ply별 두 Killer(-1), 색상별 225칸 History(0~32767), 좌표별 조용한 후보 분류와 카운터. 기존 전술 정렬 점수와 확정 후보를 사용하고 전술 및 승인된 TT·루트 힌트 슬롯을 고정한 채 나머지 조용한 슬롯만 안정 정렬한다. 정상 beta 컷오프 복원 뒤에만 depth 제곱을 기록하며 OFF에서는 휴리스틱 배열을 만들지 않는다. 한 시간 제한 호출의 반복 사이에는 유지하고 다음 호출에는 새 상태를 만든다.
+- `GomokuSearchOptimizationTests.cs`: 독립 참조 및 반환 착수 가치, 실제 재탐색과 좁은 창, 결정적 중단·취소·예외·노드 한도, 복원·TT 미완료 저장 금지, 정렬과 상태 분리, 합성 열린 삼 회귀, 네 모드 측정 추가. 새 두 `.meta`는 Unity 6000.3.23f1 검증 복사본이 생성한 파일이다.
+- 실제 대국 기본값은 두 옵션 OFF이며 전술 확장 ON이다. **확장 ON이면 요청 옵션과 무관하게 두 최적화를 적용하지 않고 `TacticalExtension` 사유를 남긴다.** PVS는 Alpha-Beta에서만, Killer·History는 Alpha-Beta+Tactical에서만 적용한다. Negamax와 None의 순서, 후보 32/16 및 선정 기준, 규칙·평가·9단계 짧은 패배 거부·TacticalDefense·VCF/VCT/확장 정책·TT 정책·2초 공유 예산은 유지했다. 시간 제한 경로의 TT는 계속 OFF다.
+- Runtime·씬·UI·패키지·프로젝트 설정은 수정하지 않았다. 머신러닝·외부 엔진·11단계·커밋·푸시·PR은 진행하지 않았다.
+
+### 검증 조건과 원본
+
+AMD Ryzen 7 9800X3D 8C/16T, Windows 11 Pro 10.0.26300 x64, Unity 6000.3.23f1 Editor Mono의 동일 검증 복사본(`Library/WhiteThreeUnity`)에서 순차 실행했다. Release 플레이어 측정이 아니다. CPU·OS 원본은 `Logs/StageTenCpu.json`, `Logs/StageTenMachine.json`이다. 원본 사용자 에디터와 별개인 실행용 복사본이며 검증 자료 전용 폴더는 만들지 않았다.
+
+정확성은 여섯 빈칸 반복 무늬의 시드 4107~4109, 흑·백, FullReference·Selective, 깊이 1~4, 네 모드, TT OFF/ON의 **384조합**에서 완료 점수와 독립 전체 창으로 다시 읽은 실제 반환 착수 가치를 비교한다. FullReference는 기존 독립 Minimax를 사용한다. None·Negamax, Selective TT 점수 컷오프 금지, 전체 캐시 재계산과 해시 복원도 별도로 검사한다. 조용한 중반에서 실제 PVS 재탐색 8회를 확인했다. A3는 Sleep 없이 재탐색 진입과 정렬 직후 구간 마감·토큰·예외를 주입하고, 시간 제한 경로의 노드 한도와 마지막 완료 반복도 검사한다. 이 주입을 실제 2초 초과 측정으로 해석하지 않는다.
+
+새 A6는 busy/horizon/fake/counter/counterFour의 **합성 국면**을 네 모드로 검사하며 기존 독립 전수 재생을 재사용한다. 실제 사람 대국 기보를 재현한 검증이 아니다. 확장 ON의 기존 전체 회귀와 확장 OFF의 최적화 회귀를 구분한다.
+
+이번 초기 .NET 작성 검사에서 재탐색이 없는 촘촘한 국면만으로 카운터를 기대해 실패했고 조용한 중반을 추가했다. 독립 참조 private 호출의 선택 인자 누락으로 발생한 테스트 오류도 수정했다. 기능 소스의 .NET 10 Release 보조 검사 24건은 통과했다(`Logs/StageTenDotNetFinal.log`). Unity 결과를 대신하지 않는다. 초기 Unity 측정은 중간 소스·동시 보조 검사 때문에 중단하고 비교에서 제외했다(`Logs/StageTenOptimization.log`). 첫 전체 Unity 실행은 196 통과·1 실패·스킵 0이며 실패는 200.055초 측정 메서드에 적용된 러너 기본 180초 제한이다(`Logs/StageTenEditMode.xml`, `Logs/StageTenEditMode.log`). 게임의 2초 한도는 변경하지 않고 측정 메서드에만 `[Timeout(600000)]`을 추가했다. 최종 표는 수정 후 단독 전체 실행만 사용한다.
+
+### 최종 Unity 실행과 네 모드 비교
+
+| 검사 | 이번 실제 결과 | 원본 |
+| --- | --- | --- |
+| Unity 컴파일·최종 Edit Mode 전체 | 197 통과, 실패·스킵 0. 기존 172건과 새 25건 포함 | Logs/StageTenFinalEditMode.xml·Logs/StageTenFinalEditMode.log |
+| Unity 최종 Play Mode 전체 | 15 통과, 실패·스킵 0. 기본 OFF 게임 진행의 기존 턴·재시도·새 게임·씬 종료·지연 결과·TacticalDefense 적용 회귀 | Logs/StageTenPlayMode.xml·Logs/StageTenPlayMode.log |
+| .NET 10 Release 보조 검사 | 기능 소스 24 통과. 이후 변경은 측정 메서드 Timeout 속성과 표시 문구뿐이며 최종 전체 Unity에서 확인 | Logs/StageTenDotNetFinal.log |
+| 원본과 검증 복사본 | 변경 C#·meta 5파일 SHA-256 모두 일치. 신규 meta는 Unity 생성분 | Logs/StageTenSourceHashes.json |
+| 정적 검사 | git diff --check 통과, 허용 소스 밖 변경 없음, UTF-8 BOM 없음, 기록 간 빈 줄 3개 확인 | 최종 git diff·status 및 파일 검사 |
+
+### 같은 깊이의 정확성과 비용
+
+벤치마크는 네 모드 각각 준비 1회(run=-1) 후 5회(run=0~4), 순서를 매회 한 칸씩 회전했다. 각 표본의 탐색 호출만 Stopwatch로 측정하고, 독립 반환 착수 재평가와 출력은 타이머 밖에서 수행했다. 고정 깊이는 모두 깊이 2, Selective·AlphaBeta·Tactical·TT OFF, VCF/VCT·전술 확장 없음이다. 모든 표본의 완료 점수와 반환 착수 실제 가치는 기준과 같았다. 일반 점수는 quiet 백=8, busy/horizon 백=-66, quiet 흑=0이다. 이 값은 고정 깊이 휴리스틱 값이며 필승 증명이 아니다.
+
+0-based 좌표와 빈칸 조건은 다음과 같으며 225칸 원문과 차례는 XML의 INPUT에 있다. 난수는 사용하지 않는다.
+
+- quiet: 흑 (7,7),(6,6),(9,8),(4,9), 백 (8,7),(8,6),(5,8),(10,9). 백 차례가 9단계 조용한 중반이며 같은 보드의 흑 차례를 추가 측정했다. 백 차례는 PVS 재탐색이 실제 발생하는 국면이기도 하다.
+- busy/horizon: 흑 (5,7),(6,7),(7,7),(2,2),(3,3),(11,3),(12,4), 백 (9,9),(10,10),(5,3),(3,5),(10,2),(2,10), 백 차례. 두 조건의 보드는 동일하며 horizon의 일반 깊이 1 제한은 아래 시간 제한 비교에만 적용한다.
+- 8단계 VcfWin인 middle은 사용하지 않았다. 이번 quiet 백은 모든 측정에서 VCF/VCT 조기 확정 착수로 끝나지 않고 Iterative에 진입함을 검사했다.
+
+ms 및 노드는 중앙값 (최대값)이다. PVS 열은 시험/전체 창 재탐색 횟수다. 깊이 2에서는 Killer·History 사용 횟수가 모든 표본에서 0/0이었으며 작은 시간 차이를 학습된 정렬의 개선으로 해석하지 않는다.
+
+| 조건 | 모드 | ms 중앙값 (최대) | 노드 중앙값 (최대) | PVS 시험/재탐색 | Killer/History 사용 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| quiet 백 | 기존 | 247.876 (252.816) | 164 (164) | 0/0 | 0/0 |
+| quiet 백 | PVS만 | 253.208 (276.509) | 238 (238) | 121/8 | 0/0 |
+| quiet 백 | Killer·History만 | 247.625 (464.559) | 164 (164) | 0/0 | 0/0 |
+| quiet 백 | 모두 ON | 251.304 (276.241) | 238 (238) | 121/8 | 0/0 |
+| busy 백 | 기존 | 307.774 (331.068) | 209 (209) | 0/0 | 0/0 |
+| busy 백 | PVS만 | 357.773 (392.364) | 322 (322) | 165/8 | 0/0 |
+| busy 백 | Killer·History만 | 323.778 (436.051) | 209 (209) | 0/0 | 0/0 |
+| busy 백 | 모두 ON | 350.426 (356.258) | 322 (322) | 165/8 | 0/0 |
+| horizon 백 | 기존 | 329.189 (515.443) | 209 (209) | 0/0 | 0/0 |
+| horizon 백 | PVS만 | 353.505 (371.606) | 322 (322) | 165/8 | 0/0 |
+| horizon 백 | Killer·History만 | 318.739 (322.277) | 209 (209) | 0/0 | 0/0 |
+| horizon 백 | 모두 ON | 353.688 (369.607) | 322 (322) | 165/8 | 0/0 |
+| quiet 흑 | 기존 | 285.808 (298.694) | 157 (157) | 0/0 | 0/0 |
+| quiet 흑 | PVS만 | 312.581 (322.266) | 184 (184) | 81/4 | 0/0 |
+| quiet 흑 | Killer·History만 | 291.873 (316.937) | 157 (157) | 0/0 | 0/0 |
+| quiet 흑 | 모두 ON | 308.931 (326.011) | 184 (184) | 81/4 | 0/0 |
+
+PVS와 모두 ON은 고정 깊이 노드가 증가했다(quiet 백 164→238, busy/horizon 209→322, quiet 흑 157→184). Killer·History만은 같은 노드 수였고 busy·quiet 흑에서 중앙 시간이 증가했으며 일부 조건의 감소도 일관되지 않았다. 따라서 같은 깊이를 끝내는 비용 개선은 승인하지 않았다.
+
+### 같은 2초에서 실제 완료 깊이
+
+모든 모드는 VCF·VCT ON, 전술 확장 OFF, Selective·AlphaBeta·Tactical·TT OFF, target=1800ms / maximum=2000ms / maxNodes=maxChecks=long.MaxValue이다. 최대 일반 깊이는 16, horizon만 1이다. 확장을 끈 이 비교를 실제 기본 설정의 성능으로 표현하지 않는다. 노드는 위협·짧은 방어 확인까지 포함한 전체 누적 수다.
+
+완료 깊이 열은 run 0~4의 실제 값 5개다. TacticalDefense의 깊이 0은 합법 방어가 준비됐지만 일반 반복 선택으로 교체되지 않았다는 뜻이며, 일반 안전 보장이나 VCT 전체 증명을 뜻하지 않는다. horizon의 DepthLimit은 2초를 모두 소비한 표본이 아니다. ms·노드는 중앙값 (최대값)이다.
+
+| 조건 | 모드 | 완료 깊이 5회 | ms 중앙값 (최대) | 노드 중앙값 (최대) | 착수 출처 | 중단 원인 |
+| --- | --- | --- | ---: | ---: | --- | --- |
+| quiet 백 | 기존 | 3,3,3,3,3 | 1946.810 (1978.040) | 11820 (11868) | Iterative | TargetTime |
+| quiet 백 | PVS만 | 3,2,2,2,3 | 2000.039 (2000.121) | 11556 (11884) | Iterative | MaximumTime,TargetTime |
+| quiet 백 | Killer·History만 | 3,3,3,3,3 | 1953.033 (1995.962) | 11253 (11968) | Iterative | TargetTime |
+| quiet 백 | 모두 ON | 3,2,3,3,3 | 1986.682 (2000.052) | 11831 (12086) | Iterative | MaximumTime,TargetTime |
+| busy 백 | 기존 | 0,0,0,0,0 | 2000.076 (2002.281) | 10170 (10428) | TacticalDefense | MaximumTime |
+| busy 백 | PVS만 | 0,0,0,0,0 | 2000.084 (2000.113) | 10254 (10369) | TacticalDefense | MaximumTime |
+| busy 백 | Killer·History만 | 0,0,0,0,0 | 2000.051 (2000.092) | 10237 (10406) | TacticalDefense | MaximumTime |
+| busy 백 | 모두 ON | 0,0,0,0,0 | 2000.048 (2000.162) | 10278 (10474) | TacticalDefense | MaximumTime |
+| horizon 백 | 기존 | 0,0,0,0,0 | 584.581 (587.398) | 8539 (8678) | TacticalDefense | DepthLimit |
+| horizon 백 | PVS만 | 0,0,0,0,0 | 587.148 (591.467) | 8614 (8739) | TacticalDefense | DepthLimit |
+| horizon 백 | Killer·History만 | 0,0,0,0,0 | 584.163 (591.306) | 8616 (8678) | TacticalDefense | DepthLimit |
+| horizon 백 | 모두 ON | 0,0,0,0,0 | 586.539 (587.812) | 8533 (8636) | TacticalDefense | DepthLimit |
+| quiet 흑 | 기존 | 3,3,3,3,3 | 2000.093 (2000.113) | 11983 (12492) | Iterative | MaximumTime |
+| quiet 흑 | PVS만 | 3,3,3,3,3 | 2000.062 (2000.136) | 11958 (12189) | Iterative | MaximumTime |
+| quiet 흑 | Killer·History만 | 3,3,3,3,3 | 2000.053 (2000.062) | 12191 (12448) | Iterative | MaximumTime |
+| quiet 흑 | 모두 ON | 3,3,3,3,3 | 2000.060 (2000.095) | 11811 (12177) | Iterative | MaximumTime |
+
+최종 측정에서 quiet 백의 기존·Killer/History는 5회 모두 깊이 3이었지만 PVS는 2까지 낮아진 표본이 있었다. busy/horizon은 모두 준비된 TacticalDefense/0, quiet 흑은 모두 깊이 3이다. 완료 깊이 개선은 확인하지 못했다. 첫 전체 실행에서 busy의 OFF와 Killer/History 일부 표본은 깊이 3이었으나 최종 실행에서는 모두 0으로 바뀌었으므로 실행 간 변동도 숨기지 않는다. 초기 러너 제한 실패 실행은 최종 비교 표에 혼합하지 않았다.
+
+시간 제한 표본의 PVS 시험·재탐색·Killer/History 사용·갱신 횟수와 요청/실제 적용 옵션, 실제 착수·점수·VCF/VCT 중단 사유는 Logs/StageTenSamples.json 및 최종 XML에 전수 기록했다. 최종 quiet 흑 모두 ON에서는 Killer 17~19회·History 18~20회의 사용도 관찰됐다. 이를 깊이 3의 완료 부분만의 사용량으로 해석하지 않는다. 일부 수치는 중단된 다음 반복을 포함한 호출 전체 카운터다. A6의 counter/counterFour는 VcfWin으로 조기 종료하며 별도 THREAT 출력에 기록했다.
+
+### 실제 기본 설정 기준 지표
+
+아래는 최적화 두 옵션 OFF와 VCF·VCT·전술 확장 ON의 별도 기준 각 1회다. 위 5회 비교와 모집단을 합치거나 확장 OFF의 깊이 차이를 최적화 효과로 해석하지 않는다.
+
+| 조건 | ms | 노드 | 완료 깊이 | 출처 | 중단 |
+| --- | ---: | ---: | ---: | --- | --- |
+| quiet 백 | 2000.063 | 11815 | 2 | Iterative | MaximumTime |
+| busy 백 | 2000.059 | 10562 | 0 | TacticalDefense | MaximumTime |
+| horizon 백 | 597.512 | 8806 | 0 | TacticalDefense | DepthLimit |
+| quiet 흑 | 2000.055 | 12373 | 3 | Iterative | MaximumTime |
+
+### 재현과 판정
+
+최종 원본은 Logs/StageTenFinalEditMode.xml·Logs/StageTenFinalEditMode.log, Logs/StageTenPlayMode.xml·Logs/StageTenPlayMode.log다. 준비 표본 포함 196행(고정 깊이 96·시간 제한 96·실제 설정 4)은 Logs/StageTenSamples.json에, 준비 제외 각 모드 5회 중앙값·최대값은 Logs/StageTenSummary.json에 보관했다. 추출 도구는 기존 Temp의 StageTenSummary.ps1이며 다음 명령으로 다시 생성할 수 있다.
+
+~~~powershell
+$taskUnity = 'C:/Program Files/Unity/Hub/Editor/6000.3.23f1/Editor/Unity.exe'
+# 루트 Assets·Packages·ProjectSettings를 Library/WhiteThreeUnity에 먼저 동기화
+# 두 Unity 프로세스는 앞 프로세스 종료 후 순차 실행
+& $taskUnity -batchmode -nographics -projectPath "$PWD/Library/WhiteThreeUnity" -runTests -testPlatform EditMode -assemblyNames EliteGomoku.EditModeTests -testResults "$PWD/Logs/StageTenFinalEditMode.xml" -logFile "$PWD/Logs/StageTenFinalEditMode.log"
+& $taskUnity -batchmode -projectPath "$PWD/Library/WhiteThreeUnity" -runTests -testPlatform PlayMode -assemblyNames EliteGomoku.PlayModeTests -testResults "$PWD/Logs/StageTenPlayMode.xml" -logFile "$PWD/Logs/StageTenPlayMode.log"
+./Temp/StageTenSummary.ps1 -ResultPath Logs/StageTenFinalEditMode.xml
+git diff --check
+git status --short
+~~~
+
+정확성 및 자동 Unity Edit/Play Mode 필수 회귀는 위 범위에서 통과했다. **같은 깊이 비용 감소와 같은 2초 완료 깊이 향상을 확인하지 못했으므로 설계서 14장의 성능 승인 조건을 충족한 10단계 완료로 표시하지 않는다.** 구현 옵션은 기본 OFF로 유지한다. 11단계는 시작하지 않았다.
+
+미실행: Release 플레이어 빌드·배포, 수동 입력·장치 대국, 사람·외부 엔진 상대 강함·승률, P95·엄격한 2초 실시간 보장. 이번 시간 상한은 기존 협력적 중단이며 실제 반환 시간에는 소폭 초과가 있다. 관리 할당량·NPS의 별도 최적화 실험도 수행하지 않았다. 백 첫 응수 H8→I8 패치는 시작 로컬 소스에 없으므로 해당 패치 전용 회귀는 적용 대상이 아니며 새로 구현하지 않았다. 남은 문제는 최적화의 실측 효과 부족이며 규칙·평가·후보·전술 정책 변경으로 이 결과를 덮지 않았다. 커밋·푸시·PR은 수행하지 않았다.

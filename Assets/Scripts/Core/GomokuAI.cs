@@ -91,6 +91,8 @@ namespace EliteGomoku
 
         // 결정적 중단 순서 검증용 호출별 비직렬화 연결점
         internal Action<string, int, RuleBudget> TimedCheckpoint;
+        internal Action<string, GomokuBoard, RuleBudget> OptimizationCheckpoint;
+        internal SearchDiagnostics OptimizationDiagnostics { get; private set; }
         internal string TimedStopReason { get; private set; }
         internal long GeneralMilliseconds { get; private set; }
         internal long VctMilliseconds { get; private set; }
@@ -106,7 +108,8 @@ namespace EliteGomoku
         // 단일 절대 예산으로 기본수와 마지막 완료 반복의 착수 후 보드 반환
         public TimedSearchResult FindTimedMove(GomokuBoard snapshot, CancellationToken token = default,
             int targetMilliseconds = 1800, int maxMilliseconds = 2000, int maxDepth = 16,
-            long maxNodes = long.MaxValue, long maxChecks = long.MaxValue, bool useVcf = true, bool useVct = true, bool useTacticalExtension = true)
+            long maxNodes = long.MaxValue, long maxChecks = long.MaxValue, bool useVcf = true, bool useVct = true, bool useTacticalExtension = true,
+            bool usePvs = false, bool useKillerHistory = false)
         {
             // 잘못된 인자는 작업 시작 전에 거부
             if (snapshot == null || targetMilliseconds < 0 || targetMilliseconds > maxMilliseconds ||
@@ -116,6 +119,9 @@ namespace EliteGomoku
             }
 
             var budget = new RuleBudget(maxMilliseconds, token, maxChecks);
+            var optimization = CreateOptimization(usePvs, useKillerHistory, SearchAlgorithm.AlphaBeta,
+                MoveOrdering.Tactical, useTacticalExtension);
+            OptimizationDiagnostics = optimization;
             TimedStopReason = "DepthLimit";
             GeneralMilliseconds = 0;
             ShortThreatNodes = 0;
@@ -394,7 +400,7 @@ namespace EliteGomoku
 
                         int value = SearchNodes(board, depth, 0, -PositionEvaluator.Infinity, PositionEvaluator.Infinity,
                             CandidatePolicy.Selective, SearchAlgorithm.AlphaBeta, MoveOrdering.Tactical,
-                            budget, token, buffers, scores, null, ref nodes, out int candidate, completedDepth > 0 ? move : -1, maxNodes, Extension);
+                            budget, token, buffers, scores, null, ref nodes, out int candidate, completedDepth > 0 ? move : -1, maxNodes, Extension, optimization);
                         TimedCheckpoint?.Invoke("Searched", depth, budget);
                         Check(budget, token);
                         GomokuBoard prepared = next;
@@ -465,6 +471,42 @@ namespace EliteGomoku
             }
 
             return new TimedSearchResult(status, snapshot, nodes, move, score, completedDepth, verdict, next, error, sourceKind);
+        }
+
+
+        // 호출별 요청과 적용 옵션 및 독립 상태 준비
+        private SearchDiagnostics CreateOptimization(bool pvs, bool killerHistory, SearchAlgorithm algorithm,
+            MoveOrdering ordering, bool extension)
+        {
+            var diagnostics = new SearchDiagnostics();
+            ConfigureOptimization(diagnostics, pvs, killerHistory, algorithm, ordering, extension);
+            return diagnostics;
+        }
+
+
+        // 지원 경로와 전술 확장 공유 한도에 따른 옵션 제한
+        private void ConfigureOptimization(SearchDiagnostics diagnostics, bool pvs, bool killerHistory,
+            SearchAlgorithm algorithm, MoveOrdering ordering, bool extension)
+        {
+            // OFF 경로에서 휴리스틱 배열 할당 생략
+            diagnostics.PvsRequested = pvs;
+            diagnostics.KillerHistoryRequested = killerHistory;
+            diagnostics.PvsApplied = pvs && algorithm == SearchAlgorithm.AlphaBeta && !extension;
+            diagnostics.KillerHistoryApplied = killerHistory && algorithm == SearchAlgorithm.AlphaBeta &&
+                ordering == MoveOrdering.Tactical && !extension;
+            diagnostics.SuppressionReason = extension ? "TacticalExtension" : algorithm != SearchAlgorithm.AlphaBeta
+                ? "Negamax" : ordering != MoveOrdering.Tactical && killerHistory ? "MoveOrdering.None" : null;
+            diagnostics.NullWindowSearches = 0;
+            diagnostics.FullWindowResearches = 0;
+            diagnostics.Heuristics = diagnostics.KillerHistoryApplied ? new SearchHeuristics() : null;
+            diagnostics.Checkpoint = OptimizationCheckpoint;
+        }
+
+
+        // 폭 1 창과 경계 동점을 제외한 전체 창 재탐색 조건
+        internal static bool NeedsPvsResearch(int score, int alpha, int beta)
+        {
+            return (long)beta - alpha > 1 && alpha < score && score < beta;
         }
 
 
@@ -663,10 +705,11 @@ namespace EliteGomoku
         public SearchResult FindBestMove(GomokuBoard snapshot, int depth, CandidatePolicy policy = CandidatePolicy.Selective,
             RuleBudget budget = null, CancellationToken token = default,
             SearchAlgorithm algorithm = SearchAlgorithm.AlphaBeta, MoveOrdering ordering = MoveOrdering.Tactical,
-            bool useTranspositionTable = false)
+            bool useTranspositionTable = false, bool usePvs = false, bool useKillerHistory = false)
         {
             // 기존 호출은 기본 비활성 경로 유지
-            return FindBestMoveCore(snapshot, depth, policy, budget, token, algorithm, ordering, useTranspositionTable, null);
+            return FindBestMoveCore(snapshot, depth, policy, budget, token, algorithm, ordering, useTranspositionTable,
+                CreateOptimization(usePvs, useKillerHistory, algorithm, ordering, false));
         }
 
 
@@ -674,15 +717,16 @@ namespace EliteGomoku
         internal SearchResult FindBestMoveWithDiagnostics(GomokuBoard snapshot, int depth, CandidatePolicy policy,
             bool useTranspositionTable, SearchDiagnostics diagnostics, RuleBudget budget = null,
             CancellationToken token = default, SearchAlgorithm algorithm = SearchAlgorithm.AlphaBeta,
-            MoveOrdering ordering = MoveOrdering.Tactical)
+            MoveOrdering ordering = MoveOrdering.Tactical, bool usePvs = false, bool useKillerHistory = false)
         {
             // 테이블 자체를 외부에 남기지 않고 숫자 진단만 전달
+            ConfigureOptimization(diagnostics, usePvs, useKillerHistory, algorithm, ordering, false);
             return FindBestMoveCore(snapshot, depth, policy, budget, token, algorithm, ordering, useTranspositionTable, diagnostics);
         }
 
 
         // 공개 호출과 내부 진단이 공유하는 독립 탐색 수명
-        private static SearchResult FindBestMoveCore(GomokuBoard snapshot, int depth, CandidatePolicy policy,
+        private SearchResult FindBestMoveCore(GomokuBoard snapshot, int depth, CandidatePolicy policy,
             RuleBudget budget, CancellationToken token, SearchAlgorithm algorithm, MoveOrdering ordering,
             bool useTranspositionTable, SearchDiagnostics diagnostics)
         {
@@ -693,6 +737,7 @@ namespace EliteGomoku
                 throw new ArgumentException("A board, valid search settings and depth from 1 to 64 are required");
             }
 
+            OptimizationDiagnostics = diagnostics;
             GomokuBoard board = snapshot.Clone();
             budget = budget ?? new RuleBudget(token: token);
             long nodes = 0;
@@ -717,8 +762,8 @@ namespace EliteGomoku
                     orderingScores[ply] = new int[GomokuBoard.CellCount];
                 }
 
-                int score = Search(board, depth, 0, -PositionEvaluator.Infinity, PositionEvaluator.Infinity,
-                    policy, algorithm, ordering, budget, token, buffers, orderingScores, table, ref nodes, out move);
+                int score = SearchNodes(board, depth, 0, -PositionEvaluator.Infinity, PositionEvaluator.Infinity,
+                    policy, algorithm, ordering, budget, token, buffers, orderingScores, table, ref nodes, out move, optimization: diagnostics);
                 SearchStatus status = board.Outcome != GameOutcome.Ongoing || board.MoveCount == GomokuBoard.CellCount
                     ? SearchStatus.Terminal : move < 0 ? SearchStatus.NoLegalMove : SearchStatus.Completed;
                 return new SearchResult(status, move, score, depth, nodes, snapshot.SideToMove, snapshot.Version);
@@ -764,10 +809,16 @@ namespace EliteGomoku
         // 동일 후보의 Negamax와 창 반전 및 복원 후 컷오프를 사용하는 Alpha-Beta
         private static int SearchNodes(GomokuBoard board, int depth, int ply, int alpha, int beta, CandidatePolicy policy,
             SearchAlgorithm algorithm, MoveOrdering ordering, RuleBudget budget, CancellationToken token,
-            int[][] buffers, int[][] orderingScores, TranspositionTable table, ref long nodes, out int bestMove, int rootHint = -1, long maxNodes = long.MaxValue, TacticalExtension extension = null)
+            int[][] buffers, int[][] orderingScores, TranspositionTable table, ref long nodes, out int bestMove, int rootHint = -1, long maxNodes = long.MaxValue, TacticalExtension extension = null, SearchDiagnostics optimization = null, bool isResearch = false)
         {
             // 취소와 규칙 예산을 종료 및 고비용 처리보다 먼저 확인
             bestMove = -1;
+            if (isResearch)
+            {
+                // 재탐색 진입의 결정적 중단 및 복원 검증 연결점
+                optimization?.Checkpoint?.Invoke("Research", board, budget);
+            }
+
             Check(budget, token);
             if (nodes >= maxNodes)
             {
@@ -811,9 +862,17 @@ namespace EliteGomoku
             }
 
             // 후보 선택 완료 후 순서만 변경하여 가지치기 전후 탐색 정책 유지
-            if (ordering == MoveOrdering.Tactical && count > 1)
+            if (ordering == MoveOrdering.Tactical && (count > 1 || optimization?.Heuristics != null))
             {
                 OrderMoves(board, buffers[ply], count, orderingScores[ply], budget);
+            }
+
+            // 정렬 점수를 좌표에 고정하여 이후 힌트 이동과 분리
+            SearchHeuristics heuristics = optimization?.Heuristics;
+
+            if (heuristics != null)
+            {
+                heuristics.CaptureQuiet(ply, buffers[ply], orderingScores[ply], count, TacticalThreshold);
             }
 
             if (hasEntry && ordering == MoveOrdering.Tactical)
@@ -824,6 +883,15 @@ namespace EliteGomoku
             if (ply == 0 && rootHint >= 0)
             {
                 ApplyRootHint(buffers[ply], count, rootHint);
+            }
+
+            if (heuristics != null)
+            {
+                // 승인된 힌트 위치와 전술 슬롯을 고정한 조용한 후보 정렬
+                heuristics.Order(ply, board.SideToMove, buffers[ply], count,
+                    hasEntry ? entry.BestMove : -1, ply == 0 ? rootHint : -1);
+                optimization.Checkpoint?.Invoke("Ordered", board, budget);
+                Check(budget, token);
             }
 
             int best = -PositionEvaluator.Infinity;
@@ -846,8 +914,32 @@ namespace EliteGomoku
                 {
                     int childAlpha = algorithm == SearchAlgorithm.AlphaBeta ? -beta : -PositionEvaluator.Infinity;
                     int childBeta = algorithm == SearchAlgorithm.AlphaBeta ? -alpha : PositionEvaluator.Infinity;
-                    score = -SearchNodes(board, depth - 1, ply + 1, childAlpha, childBeta, policy, algorithm, ordering,
-                        budget, token, buffers, orderingScores, table, ref nodes, out _, -1, maxNodes, extension);
+                    int alphaBefore = alpha;
+                    bool probe = optimization != null && optimization.PvsApplied && i > 0 && (long)beta - alphaBefore > 1;
+
+                    if (probe)
+                    {
+                        // 부모 단위 폭 1 창의 부호 반전 시험
+                        optimization.NullWindowSearches++;
+                        score = -SearchNodes(board, depth - 1, ply + 1, -alphaBefore - 1, -alphaBefore,
+                            policy, algorithm, ordering, budget, token, buffers, orderingScores, table,
+                            ref nodes, out _, -1, maxNodes, extension, optimization);
+
+                        if (NeedsPvsResearch(score, alphaBefore, beta))
+                        {
+                            // 동일 착수 안에서 전체 예산 확인 후에만 전체 창 재탐색
+                            optimization.FullWindowResearches++;
+                            Check(budget, token);
+                            score = -SearchNodes(board, depth - 1, ply + 1, -beta, -alphaBefore,
+                                policy, algorithm, ordering, budget, token, buffers, orderingScores, table,
+                                ref nodes, out _, -1, maxNodes, extension, optimization, true);
+                        }
+                    }
+                    else
+                    {
+                        score = -SearchNodes(board, depth - 1, ply + 1, childAlpha, childBeta, policy, algorithm, ordering,
+                            budget, token, buffers, orderingScores, table, ref nodes, out _, -1, maxNodes, extension, optimization);
+                    }
                 }
                 finally
                 {
@@ -869,6 +961,12 @@ namespace EliteGomoku
 
                     if (alpha >= beta)
                     {
+                        // 정상 완료와 복원 이후 조용한 컷오프 한 번만 기록
+                        if (heuristics != null)
+                        {
+                            Check(budget, token);
+                            heuristics.Record(ply, board.SideToMove, move, depth);
+                        }
                         break;
                     }
                 }
@@ -992,5 +1090,16 @@ namespace EliteGomoku
         internal long Hints;
         internal long Stores;
         internal long TableBytes;
+
+        // 호출별 최적화 적용 여부와 시험 및 재탐색 횟수
+        internal bool PvsRequested;
+        internal bool KillerHistoryRequested;
+        internal bool PvsApplied;
+        internal bool KillerHistoryApplied;
+        internal string SuppressionReason;
+        internal long NullWindowSearches;
+        internal long FullWindowResearches;
+        internal SearchHeuristics Heuristics;
+        internal Action<string, GomokuBoard, RuleBudget> Checkpoint;
     }
 }
